@@ -1,0 +1,22 @@
+# Supabase CLI configuration for FasalNiti.
+# Link to your cloud project with:  npx supabase link --project-ref <your-project-ref>
+
+project_id = "fasalniti"
+
+# The browser calls these functions with the public key, and each function does its own
+# checks (strict input validation, rate limits, OTP, buyer auth), so gateway JWT checks are off.
+# This also keeps them working with Supabase's newer non-JWT publishable keys.
+[functions.request-otp]
+verify_jwt = false
+
+[functions.connect-buyer]
+verify_jwt = false
+
+[functions.buyer-deal]
+verify_jwt = false
+
+[functions.mandi-prices]
+verify_jwt = false
+
+[functions.voice-assistant]
+verify_jwt = false

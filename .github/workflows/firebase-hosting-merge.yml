@@ -1,0 +1,47 @@
+name: Test, build and deploy (main)
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    env:
+      # true once the Firebase service-account secret is added in GitHub → Settings → Secrets and variables → Actions
+      HAS_FIREBASE_SECRET: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FASALNITI_SEVA != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # tests import TypeScript directly (native type stripping)
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type-check and lint
+        run: npx tsc --noEmit && npx eslint src test
+
+      - name: Unit tests (net value engine, AGMARKNET pipeline, voice backend)
+        run: npm test
+
+      - name: Build static site
+        run: OUTPUT_EXPORT=true npm run build
+        env:
+          # Public values (safe in the browser). Set in GitHub → Settings → Secrets and variables → Actions → Variables.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
+      - name: Deploy to Firebase Hosting
+        if: env.HAS_FIREBASE_SECRET == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FASALNITI_SEVA }}
+          channelId: live
+          projectId: fasalniti-seva
+
+      - name: Deploy skipped
+        if: env.HAS_FIREBASE_SECRET != 'true'
+        run: echo "::notice::Firebase deploy skipped — add the FIREBASE_SERVICE_ACCOUNT_FASALNITI_SEVA secret to enable it."

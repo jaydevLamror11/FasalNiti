@@ -1,0 +1,134 @@
+/* Manrope for Latin text + Noto Sans for each Indian script we support.
+   Google Fonts splits files by unicode-range, so a visitor only downloads
+   the script they actually read. */
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+
+@variant dark (&:where(.dark, .dark *));
+
+/* Semantic colour tokens. Use classes like bg-surface, text-ink, border-line —
+   they switch automatically in dark mode. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-leaf: var(--leaf);
+  --color-leaf-soft: var(--leaf-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-loss: var(--loss);
+
+  --font-sans: "Manrope", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans Bengali",
+    "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", system-ui, -apple-system,
+    sans-serif;
+}
+
+:root {
+  --bg: #f3f5f0;
+  --surface: #ffffff;
+  --surface-alt: #f1f3ec;
+  --line: #e2e6dc;
+  --ink: #1d2a20;
+  --ink-soft: #55645a;
+  --brand: #243f30;
+  --brand-hover: #1a2f24;
+  --on-brand: #fafaf4;
+  --leaf: #3f6b3a;
+  --leaf-soft: #e4eed9;
+  --gold: #f0df95;
+  --gold-soft: #fff6d6;
+  --loss: #b42318;
+  color-scheme: light;
+}
+
+html.dark {
+  --bg: #101a16;
+  --surface: #17251e;
+  --surface-alt: #203229;
+  --line: #34493b;
+  --ink: #f3f2e8;
+  --ink-soft: #b7c4b7;
+  --brand: #dce9cf;
+  --brand-hover: #c9dcb8;
+  --on-brand: #183025;
+  --leaf: #a6c49a;
+  --leaf-soft: #203229;
+  --gold: #e0c982;
+  --gold-soft: #2c2a1c;
+  --loss: #ff8a7a;
+  color-scheme: dark;
+}
+
+/* Slightly larger base size: easier reading on small phones and for older eyes. */
+html {
+  font-size: 106.25%; /* 17px */
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+  background-color: var(--bg);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.6; /* Indic scripts need extra room above and below */
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  line-height: 1.25;
+}
+
+/* Large, clear keyboard focus ring */
+:focus-visible {
+  outline: 3px solid var(--leaf);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+input[type="range"] {
+  accent-color: var(--leaf);
+}
+
+/* Remove number spinners — they are tiny and hard to tap. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,541 @@
+"use client";
+
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, Loader2, Mic, Sparkles, Sprout, Square, Volume2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
+import { buildAssistantFacts } from "@/lib/assistantFacts";
+import { detectCommodity, useCommodityLabel, type CommodityKey } from "@/lib/commodity";
+import { LANGUAGES, formatRupees, type Language, type TranslationKey } from "@/lib/i18n";
+import { loadMandiPrices, useMandiCatalog } from "@/lib/mandiApi";
+import { comparisonBuyers, parseSaleRequest, rankForSale } from "@/lib/sale";
+import { saleStore, toNumber, useSale } from "@/lib/saleStore";
+import { useCustomBuyers } from "@/lib/storage";
+import {
+  VoiceError,
+  canRecord,
+  extractQuantity,
+  getAnswer,
+  naturalVoiceAvailable,
+  speakNaturally,
+  startRecording,
+  transcribeSpeech,
+  type ChatTurn,
+  type Recording,
+} from "@/lib/voice";
+
+// Minimal typing for the browser speech-recognition fallback (not in TypeScript's DOM lib).
+interface BrowserRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  abort(): void;
+}
+type RecognitionCtor = new () => BrowserRecognition;
+function browserRecognition(): RecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+const FAQ: { q: TranslationKey; a: TranslationKey }[] = [
+  { q: "voice.q2", a: "voice.a2" },
+  { q: "voice.q3", a: "voice.a3" },
+  { q: "voice.q4", a: "voice.a4" },
+];
+
+type Phase = "idle" | "listening" | "transcribing" | "thinking" | "speaking";
+
+interface Message {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  lang: Language;
+}
+
+/**
+ * FasalNiti's voice assistant. Speak or type; it answers out loud.
+ * - With the voice backend (Sarvam): natural Indian voices, speech recognition that works in every
+ *   browser, and AI answers grounded in the farmer's comparison and official mandi prices.
+ * - Without it: the browser's own speech features and ready-made answers.
+ */
+export default function Assistant({ autoListen = false, startHandsFree = false }: { autoListen?: boolean; startHandsFree?: boolean }) {
+  const { t, language, setLanguage, speechLang } = useLanguage();
+  const sale = useSale();
+  const customBuyers = useCustomBuyers();
+  const catalog = useMandiCatalog();
+  const labelOf = useCommodityLabel();
+
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [input, setInput] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [natural, setNatural] = useState<boolean | null>(null);
+  const [handsFree, setHandsFree] = useState(startHandsFree);
+
+  // Refs so async callbacks always see the latest values.
+  const messagesRef = useRef<Message[]>([]);
+  const handsFreeRef = useRef(startHandsFree);
+  const recordingRef = useRef<Recording | null>(null);
+  const recognitionRef = useRef<BrowserRecognition | null>(null);
+  const stopAudioRef = useRef<(() => void) | null>(null);
+  // Each spoken answer gets a token; stopping bumps it so a stopped answer never triggers "listen again".
+  const speechTokenRef = useRef(0);
+  const idRef = useRef(0);
+  const quietRef = useRef(0); // consecutive "heard nothing" in hands-free mode
+  const listenRef = useRef<() => void>(() => {});
+  const liveRef = useRef({ sale, customBuyers, catalog, language, speechLang, natural, t, labelOf });
+  // Keep the latest values available to async callbacks (updated after every render).
+  useLayoutEffect(() => {
+    liveRef.current = { sale, customBuyers, catalog, language, speechLang, natural, t, labelOf };
+  });
+
+  // Load the government crop list early so any crop the farmer names is recognised.
+  useEffect(() => {
+    void loadMandiPrices({ commodity: liveRef.current.sale.crop });
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void naturalVoiceAvailable().then((ok) => alive && setNatural(ok));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const setHands = (on: boolean) => {
+    handsFreeRef.current = on;
+    setHandsFree(on);
+  };
+
+  const stopEverything = useCallback(() => {
+    speechTokenRef.current++;
+    recordingRef.current?.cancel();
+    recordingRef.current = null;
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    stopAudioRef.current?.();
+    stopAudioRef.current = null;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
+  // Stop the mic and audio when the page is hidden by navigation (Next.js keeps it mounted) or unmounted,
+  // and make sure an answer that arrives afterwards is not spoken.
+  const visibleRef = useRef(true);
+  useLayoutEffect(() => {
+    visibleRef.current = true;
+    return () => {
+      visibleRef.current = false;
+      stopEverything();
+    };
+  }, [stopEverything]);
+
+  // Language changed: the old-language audio/recording no longer fits.
+  useEffect(() => {
+    stopEverything();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the button after stopping external audio/mic
+    setPhase("idle");
+  }, [language, stopEverything]);
+
+  /** Up-to-date "is the natural voice connected?" (re-checks if it was not, e.g. key just added). */
+  const ensureNatural = async (): Promise<boolean> => {
+    if (liveRef.current.natural) return true;
+    const ok = await naturalVoiceAvailable();
+    liveRef.current = { ...liveRef.current, natural: ok };
+    setNatural(ok);
+    return ok;
+  };
+
+  const push = (role: Message["role"], text: string) => {
+    const msg = { id: ++idRef.current, role, text, lang: liveRef.current.language };
+    messagesRef.current = [...messagesRef.current, msg];
+    setMessages(messagesRef.current);
+  };
+
+  /** Speak with the phone's own voice (fallback). */
+  const speakWithBrowser = (text: string, done: () => void) => {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = liveRef.current.speechLang;
+      const voice = window.speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === liveRef.current.speechLang);
+      if (voice) u.voice = voice;
+      u.rate = 0.95;
+      u.onend = done;
+      u.onerror = done;
+      stopAudioRef.current = () => window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      return;
+    }
+    done();
+  };
+
+  /** Speak an answer: the natural voice when connected (sentence by sentence), else the phone's voice. */
+  const speakOut = (text: string, natural: boolean) => {
+    if (!visibleRef.current) return; // closed while we were thinking
+    const token = ++speechTokenRef.current;
+    const done = () => {
+      if (token !== speechTokenRef.current) return; // stopped or replaced meanwhile
+      stopAudioRef.current = null;
+      setPhase("idle");
+      if (handsFreeRef.current) listenRef.current();
+    };
+    setPhase("speaking");
+    if (natural) {
+      stopAudioRef.current = speakNaturally(text, liveRef.current.language, done, (rest, error) => {
+        if (token !== speechTokenRef.current) return;
+        if (error.code === "no_credits") setNotice(liveRef.current.t("talk.noCredits"));
+        speakWithBrowser(rest, done); // never go silent mid-answer
+      });
+      return;
+    }
+    speakWithBrowser(text, done);
+  };
+
+  /** Ready-made answer when the AI isn't connected: best buyer for the crop/quantity, or help text. */
+  const fallbackAnswer = async (commodity: CommodityKey, quantity: number, understood: boolean) => {
+    const { t: tr, sale: s, customBuyers: custom, labelOf: label } = liveRef.current;
+    if (!understood) return tr("assist.fallback");
+    if (quantity <= 0) return tr("summary.empty");
+    const buyers = await comparisonBuyers(commodity, custom);
+    const best = rankForSale(buyers, quantity, toNumber(s.costInput), s.transportPct)[0];
+    if (!best) return tr("offers.noneForCrop");
+    return tr("assist.result", {
+      qty: quantity,
+      crop: label(commodity),
+      buyer: best.buyerName,
+      amount: formatRupees(best.netSaleRealisation),
+    });
+  };
+
+  /** Handle one question from the farmer (typed or spoken). */
+  const handle = async (question: string) => {
+    const text = question.trim();
+    if (!text) return;
+    setNotice(null);
+    push("user", text);
+    setPhase("thinking");
+
+    const useAi = await ensureNatural();
+    const { sale: s, catalog: cat, language: lang, customBuyers: custom, t: tr } = liveRef.current;
+
+    // Understand crop and quantity (any crop in the government data, any of the 8 languages)
+    // and update the calculator so the screen matches the answer.
+    const parsed = parseSaleRequest(text);
+    // Quantity said in words ("ਵੀਹ ਕੁਇੰਟਲ", "साढ़े बारह क्विंटल"): let the AI read the number.
+    if (parsed.quantity === undefined && useAi && !/[0-9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF]/.test(text)) {
+      const q = await extractQuantity(text);
+      if (q !== null) parsed.quantity = q;
+    }
+    const mentioned = detectCommodity(text, cat.length ? cat.map((c) => c.key) : []) ?? parsed.crop ?? null;
+    const commodity = mentioned ?? s.crop;
+    if (mentioned || parsed.quantity !== undefined) {
+      saleStore.set({ crop: commodity, ...(parsed.quantity !== undefined ? { quantityInput: String(parsed.quantity) } : {}) });
+    }
+    const quantity = parsed.quantity ?? toNumber(s.quantityInput);
+
+    try {
+      if (useAi) {
+        const facts = await buildAssistantFacts({
+          commodity,
+          quantity,
+          cultivationCost: toNumber(s.costInput),
+          transportPct: s.transportPct,
+          customBuyers: custom,
+        });
+        const turns: ChatTurn[] = messagesRef.current
+          .filter((m) => m.lang === lang)
+          .slice(-7)
+          .map((m) => ({ role: m.role, content: m.text.slice(0, 800) }));
+        let reply = await getAnswer(lang, turns, facts);
+        // Demo data must never sound like a real offer: the app (not the AI) always says so.
+        if (facts.buyers?.some((b) => b.kind.startsWith("example"))) reply = `${reply.trim()} ${tr("detail.demoNote")}`;
+        push("assistant", reply);
+        speakOut(reply, true);
+        return;
+      }
+      const answer = await fallbackAnswer(commodity, quantity, Boolean(mentioned || parsed.quantity !== undefined));
+      push("assistant", answer);
+      speakOut(answer, false);
+    } catch (err) {
+      const code = err instanceof VoiceError ? err.code : "failed";
+      setPhase("idle");
+      setHands(false);
+      if (code === "no_credits") setNotice(tr("talk.noCredits"));
+      else if (code === "not_configured") {
+        setNatural(false);
+        const answer = await fallbackAnswer(commodity, quantity, Boolean(mentioned || parsed.quantity !== undefined));
+        push("assistant", answer);
+        speakOut(answer, false);
+      } else setNotice(tr("talk.error"));
+    }
+  };
+
+  /** Listen once: natural-voice recording if available, else the browser's recogniser. */
+  const listen = async () => {
+    if (!visibleRef.current) return;
+    const useServer = await ensureNatural();
+    const { language: lang, speechLang: sl, t: tr } = liveRef.current;
+    stopEverything();
+    setNotice(null);
+
+    if (useServer && canRecord()) {
+      let rec: Recording;
+      try {
+        rec = await startRecording();
+      } catch {
+        setPhase("idle");
+        setHands(false);
+        setNotice(tr("talk.micBlocked"));
+        return;
+      }
+      recordingRef.current = rec;
+      setPhase("listening");
+      const audio = await rec.result;
+      if (recordingRef.current !== rec || !visibleRef.current) return; // cancelled or closed meanwhile
+      recordingRef.current = null;
+      if (!audio) {
+        setPhase("idle");
+        if (++quietRef.current >= 2) setHands(false); // don't loop forever in a quiet room
+        setNotice(tr("talk.didntHear"));
+        return;
+      }
+      quietRef.current = 0;
+      setPhase("transcribing");
+      try {
+        const transcript = await transcribeSpeech(audio, lang);
+        if (!visibleRef.current) return;
+        if (!transcript) {
+          setPhase("idle");
+          setNotice(tr("talk.didntHear"));
+          return;
+        }
+        await handle(transcript);
+      } catch (err) {
+        setPhase("idle");
+        setHands(false);
+        setNotice(err instanceof VoiceError && err.code === "no_credits" ? tr("talk.noCredits") : tr("talk.error"));
+      }
+      return;
+    }
+
+    const Ctor = browserRecognition();
+    if (!Ctor) {
+      setNotice(tr("talk.micBlocked"));
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = sl;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    let got = false;
+    rec.onresult = (e) => {
+      const transcript = e.results[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        got = true;
+        void handle(transcript);
+      }
+    };
+    rec.onerror = () => setNotice(tr("talk.didntHear"));
+    rec.onend = () => {
+      recognitionRef.current = null;
+      if (!got) setPhase("idle");
+    };
+    recognitionRef.current = rec;
+    setPhase("listening");
+    rec.start();
+  };
+  useLayoutEffect(() => {
+    listenRef.current = () => void listen();
+  });
+
+  // Opened from "Start talking": begin listening right away.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoListen || autoStarted.current || natural === null) return;
+    autoStarted.current = true;
+    listenRef.current();
+  }, [autoListen, natural]);
+
+  const micPressed = () => {
+    if (phase === "listening") {
+      if (recordingRef.current) recordingRef.current.stop();
+      else recognitionRef.current?.abort();
+      return;
+    }
+    if (phase === "speaking") {
+      setHands(false);
+      stopEverything();
+      setPhase("idle");
+      return;
+    }
+    if (phase === "idle") void listen();
+  };
+
+  const busy = phase === "thinking" || phase === "transcribing";
+  const statusText =
+    phase === "listening"
+      ? t("assist.listening")
+      : busy
+        ? t("talk.thinking")
+        : phase === "speaking"
+          ? t("talk.speaking")
+          : t("talk.tap");
+
+  const visible = messages.filter((m) => m.lang === language);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [visible.length, phase]);
+
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5" aria-labelledby="assistant-title">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+            <Sprout className="h-5 w-5" aria-hidden />
+          </span>
+          <div>
+            <h2 id="assistant-title" className="font-bold text-ink">
+              {t("assist.title")}
+            </h2>
+            <p className="text-sm text-ink-soft">{t("assist.sub")}</p>
+          </div>
+        </div>
+        <select
+          value={language}
+          onChange={(e) => setLanguage(e.target.value as Language)}
+          aria-label={t("nav.chooseLanguage")}
+          className="min-h-10 rounded-full border border-line bg-surface px-3 text-sm font-semibold text-ink"
+        >
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.native}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {natural !== null && (
+        <p className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${natural ? "bg-leaf-soft text-ink" : "bg-surface-alt text-ink-soft"}`}>
+          {natural ? <Sparkles className="h-3.5 w-3.5 text-leaf" aria-hidden /> : <Volume2 className="h-3.5 w-3.5" aria-hidden />}
+          {natural ? t("talk.naturalOn") : t("talk.naturalOff")}
+        </p>
+      )}
+
+      {/* Conversation */}
+      <div ref={listRef} className="mt-4 max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
+        <p className="w-fit max-w-[92%] rounded-2xl rounded-bl-sm bg-surface-alt px-4 py-3 text-ink">{t("talk.greeting")}</p>
+        {visible.map((m) =>
+          m.role === "user" ? (
+            <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-leaf-soft px-4 py-2 text-ink">
+              {m.text}
+            </p>
+          ) : (
+            <p key={m.id} className="w-fit max-w-[92%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-surface-alt px-4 py-3 text-lg text-ink">
+              {m.text}
+            </p>
+          )
+        )}
+        {busy && (
+          <p className="inline-flex items-center gap-2 rounded-2xl bg-surface-alt px-4 py-3 text-ink-soft">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t("talk.thinking")}
+          </p>
+        )}
+      </div>
+
+      {notice && (
+        <p role="status" className="mt-3 rounded-xl bg-gold-soft p-3 text-sm font-semibold text-ink ring-1 ring-line">
+          {notice}
+        </p>
+      )}
+
+      {/* Big talk button */}
+      <div className="mt-5 flex flex-col items-center gap-2">
+        <button
+          type="button"
+          onClick={micPressed}
+          disabled={busy || natural === null}
+          aria-label={statusText}
+          className={`relative flex h-20 w-20 items-center justify-center rounded-full text-on-brand shadow-lg transition-transform active:scale-95 disabled:opacity-60 ${
+            phase === "listening" ? "bg-loss" : phase === "speaking" ? "bg-leaf" : "bg-brand hover:bg-brand-hover"
+          }`}
+        >
+          {phase === "listening" && <span className="absolute inset-0 animate-ping rounded-full bg-loss/40" aria-hidden />}
+          {busy ? (
+            <Loader2 className="h-8 w-8 animate-spin" aria-hidden />
+          ) : phase === "speaking" ? (
+            <Square className="h-7 w-7" aria-hidden />
+          ) : (
+            <Mic className="h-8 w-8" aria-hidden />
+          )}
+        </button>
+        <p className="font-semibold text-ink">{statusText}</p>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-ink-soft">
+          <input type="checkbox" checked={handsFree} onChange={(e) => setHands(e.target.checked)} className="h-5 w-5 accent-[var(--leaf)]" />
+          {t("talk.handsFree")}
+        </label>
+      </div>
+
+      {/* Quick questions */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handle(`${t("assist.bestNow")} (${labelOf(sale.crop)}, ${toNumber(sale.quantityInput)} ${t("common.qtl")})`)}
+          className="min-h-10 rounded-full border border-leaf bg-leaf-soft px-3 text-left text-sm font-semibold text-ink"
+        >
+          {t("assist.bestNow")}
+        </button>
+        {FAQ.map((f) => (
+          <button
+            key={f.q}
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (natural) {
+                void handle(t(f.q));
+              } else {
+                push("user", t(f.q));
+                push("assistant", t(f.a));
+                speakOut(t(f.a), false);
+              }
+            }}
+            className="min-h-10 rounded-full border border-line bg-surface px-3 text-left text-sm font-semibold text-ink hover:border-leaf"
+          >
+            {t(f.q)}
+          </button>
+        ))}
+      </div>
+
+      {/* Type instead of speaking */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const q = input.trim();
+          if (!q || busy) return;
+          setInput("");
+          stopEverything();
+          void handle(q);
+        }}
+        className="mt-4 flex items-center gap-2"
+      >
+        <div className="flex min-h-12 flex-1 items-center rounded-xl border-2 border-line bg-surface-alt pl-3 focus-within:border-leaf">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={t("assist.placeholder")}
+            aria-label={t("assist.placeholder")}
+            className="min-w-0 flex-1 bg-transparent py-2 text-base text-ink outline-none placeholder:text-ink-soft"
+          />
+          <button type="submit" disabled={busy} aria-label={t("assist.send")} className="flex h-11 w-11 items-center justify-center text-ink-soft hover:text-leaf">
+            <ArrowRight className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
