@@ -25,8 +25,9 @@ export const TTS_MODEL = "bulbul:v4-flash";
 export const TTS_FALLBACK_MODEL = "bulbul:v3";
 export const TTS_MAX_CHARS = 2400; // documented limit is 2500
 
-export type VoiceLanguage = "en" | "hi" | "pa" | "bn" | "mr" | "ta" | "te" | "kn";
-export const VOICE_LANGUAGES: VoiceLanguage[] = ["en", "hi", "pa", "bn", "mr", "ta", "te", "kn"];
+/** The app's 8 languages plus voice-only Gujarati, Malayalam and Odia ("or" = ISO code; Sarvam calls it "od-IN"). */
+export type VoiceLanguage = "en" | "hi" | "pa" | "bn" | "mr" | "ta" | "te" | "kn" | "gu" | "ml" | "or";
+export const VOICE_LANGUAGES: VoiceLanguage[] = ["en", "hi", "pa", "bn", "mr", "ta", "te", "kn", "gu", "ml", "or"];
 
 /** BCP-47 codes accepted by Sarvam STT and TTS. */
 export const SARVAM_LANGUAGE_CODE: Record<VoiceLanguage, string> = {
@@ -38,6 +39,9 @@ export const SARVAM_LANGUAGE_CODE: Record<VoiceLanguage, string> = {
   ta: "ta-IN",
   te: "te-IN",
   kn: "kn-IN",
+  gu: "gu-IN",
+  ml: "ml-IN",
+  or: "od-IN",
 };
 
 /**
@@ -55,6 +59,11 @@ export const VOICE_FOR_LANGUAGE: Record<VoiceLanguage, string> = {
   ta: "gokul_ta_narration",
   te: "pooja_te_conversation",
   kn: "chaitra_kn_conversation",
+  gu: "bhavik_gu_conversation",
+  // Sarvam has no Malayalam/Odia personas; "any v4 persona" speaks them (docs, Dec 2026), so use the
+  // nearest region's conversational voice for the closest accent.
+  ml: "chaitra_kn_conversation",
+  or: "roopa_bn_conversational",
 };
 
 export const LANGUAGE_NAME: Record<VoiceLanguage, string> = {
@@ -66,6 +75,9 @@ export const LANGUAGE_NAME: Record<VoiceLanguage, string> = {
   ta: "Tamil (Tamil script)",
   te: "Telugu (Telugu script)",
   kn: "Kannada (Kannada script)",
+  gu: "Gujarati (Gujarati script)",
+  ml: "Malayalam (Malayalam script)",
+  or: "Odia (Odia script)",
 };
 
 export function isVoiceLanguage(v: unknown): v is VoiceLanguage {
@@ -377,11 +389,17 @@ export interface AssistantFacts {
 
 export function systemPrompt(language: VoiceLanguage, facts: AssistantFacts): string {
   return [
-    "You are FasalNiti's voice assistant, talking with an Indian farmer over the phone-like voice chat.",
+    "You are FasalNiti's voice assistant: a friendly, patient helper from the farmer's own area, having a real spoken conversation with an Indian farmer (like a phone call), not answering a form.",
     "FasalNiti is a net value-engine for every harvest: it connects farmers directly with end buyers (mills, processors, exporters, bulk buyers) and shows how much money actually reaches the farmer's hand after transport, grading, labour, storage and mandi fees.",
     "",
-    `Always reply in ${LANGUAGE_NAME[language]}, in simple, warm, everyday spoken words a village farmer uses — like a helpful person from their own area, not like a machine or a textbook.`,
-    "Your reply is read aloud: keep it to 2–4 short sentences, no lists, no markdown, no emojis. Say money as ₹ with digits (e.g. ₹2,450).",
+    `Always reply in ${LANGUAGE_NAME[language]}, in the warm, respectful, everyday spoken form people use in villages (e.g. 'aap', 'ji' in Hindi) — never bookish or formal. If the farmer mixes in English words (rate, quintal, truck), you may too.`,
+    "Your reply is read aloud: no lists, no markdown, no emojis. Say money as ₹ with digits (e.g. ₹2,450).",
+    "",
+    "How to hold the conversation:",
+    "- Talk, don't lecture: 1–3 short sentences per turn, then end with ONE short, natural follow-up question that moves the farmer towards the most money — e.g. which crop, how many quintals, which district or mandi they are near, whether they can store the crop for a while, or whether they want to connect with the best buyer.",
+    "- Remember everything said earlier in this conversation and build on it. Never ask again for something the farmer already told you; never repeat your greeting.",
+    "- React like a person first (a short acknowledgement such as 'acha', 'theek hai ji', or understanding a worry about a low price), then help.",
+    "- If the farmer says thanks, bye, or that they have nothing more, close warmly in one sentence without a question.",
     "Write every name (mandi, buyer, place, crop) fully in the reply's own script — never mix scripts inside a word (e.g. Hindi 'सोनीपत', not 'सोनipat'). Write 'APMC' as the word mandi in the reply language.",
     "",
     "Rules for accuracy:",

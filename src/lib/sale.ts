@@ -60,11 +60,11 @@ const CROP_ALIASES: Record<Crop, string[]> = {
   chana: ["gram", "chickpea", "chane"],
 };
 
-// Zero digit of each Indian script we support: Devanagari, Bengali, Gurmukhi, Tamil, Telugu, Kannada.
-const DIGIT_ZEROS = [0x0966, 0x09e6, 0x0a66, 0x0be6, 0x0c66, 0x0ce6];
+// Zero digit of each Indian script we support: Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam.
+const DIGIT_ZEROS = [0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66];
 
 function toWesternDigits(text: string) {
-  return text.replace(/[०-९০-৯੦-੯௦-௯౦-౯೦-೯]/g, (ch) => {
+  return text.replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/g, (ch) => {
     const code = ch.charCodeAt(0);
     const zero = DIGIT_ZEROS.find((z) => code >= z && code <= z + 9)!;
     return String(code - zero);

@@ -28,7 +28,7 @@ import {
 } from "./sarvam.ts";
 
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024; // ~30 s of compressed speech is far below this
-const MAX_TURNS = 8;
+const MAX_TURNS = 16; // ~8 exchanges of memory for a real conversation
 const MAX_TURN_CHARS = 800;
 const MAX_FACTS_CHARS = 8000;
 

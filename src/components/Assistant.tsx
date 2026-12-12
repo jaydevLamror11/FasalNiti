@@ -5,7 +5,7 @@ import { ArrowRight, Loader2, Mic, Sparkles, Sprout, Square, Volume2 } from "luc
 import { useLanguage } from "@/context/LanguageContext";
 import { buildAssistantFacts } from "@/lib/assistantFacts";
 import { detectCommodity, useCommodityLabel, type CommodityKey } from "@/lib/commodity";
-import { LANGUAGES, formatRupees, type Language, type TranslationKey } from "@/lib/i18n";
+import { LANGUAGES, formatRupees, isLanguage, type TranslationKey } from "@/lib/i18n";
 import { loadMandiPrices, useMandiCatalog } from "@/lib/mandiApi";
 import { comparisonBuyers, parseSaleRequest, rankForSale } from "@/lib/sale";
 import { saleStore, toNumber, useSale } from "@/lib/saleStore";
@@ -21,6 +21,7 @@ import {
   transcribeSpeech,
   type ChatTurn,
   type Recording,
+  type VoiceLanguage,
 } from "@/lib/voice";
 
 // Minimal typing for the browser speech-recognition fallback (not in TypeScript's DOM lib).
@@ -47,13 +48,36 @@ const FAQ: { q: TranslationKey; a: TranslationKey }[] = [
   { q: "voice.q4", a: "voice.a4" },
 ];
 
+/** Voice-only languages: the screens stay in the app language, the conversation happens in these. */
+const EXTRA_VOICE = [
+  { code: "gu", native: "ગુજરાતી", speech: "gu-IN" },
+  { code: "ml", native: "മലയാളം", speech: "ml-IN" },
+  { code: "or", native: "ଓଡ଼ିଆ", speech: "or-IN" },
+] as const;
+type ExtraVoice = (typeof EXTRA_VOICE)[number]["code"];
+
+/** FasalNiti speaks first and asks, so the farmer knows it is a conversation, not a search box. */
+const OPENER: Record<VoiceLanguage, string> = {
+  en: "Namaste! I'm FasalNiti. Which crop do you want to sell, and about how many quintals?",
+  hi: "नमस्ते जी! मैं फसलनीति हूँ। बताइए, कौन सी फसल बेचनी है और लगभग कितने क्विंटल है?",
+  pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ ਜੀ! ਮੈਂ ਫ਼ਸਲਨੀਤੀ ਹਾਂ। ਦੱਸੋ, ਕਿਹੜੀ ਫ਼ਸਲ ਵੇਚਣੀ ਹੈ ਤੇ ਲਗਭਗ ਕਿੰਨੇ ਕੁਇੰਟਲ ਹੈ?",
+  bn: "নমস্কার! আমি ফসলনীতি। বলুন, কোন ফসল বিক্রি করতে চান আর মোটামুটি কত কুইন্টাল?",
+  mr: "नमस्कार! मी फसलनीती. सांगा, कोणतं पीक विकायचं आहे आणि साधारण किती क्विंटल आहे?",
+  ta: "வணக்கம்! நான் ஃபசல்நீதி. எந்தப் பயிரை விற்க வேண்டும், சுமார் எத்தனை குவிண்டால் இருக்கிறது?",
+  te: "నమస్కారం! నేను ఫసల్‌నీతి. ఏ పంట అమ్మాలి, సుమారు ఎన్ని క్వింటాళ్లు ఉన్నాయి?",
+  kn: "ನಮಸ್ಕಾರ! ನಾನು ಫಸಲ್‌ನೀತಿ. ಯಾವ ಬೆಳೆ ಮಾರಬೇಕು, ಸುಮಾರು ಎಷ್ಟು ಕ್ವಿಂಟಾಲ್ ಇದೆ ಹೇಳಿ?",
+  gu: "નમસ્તે! હું ફસલનીતિ છું. કહો, કયો પાક વેચવો છે અને આશરે કેટલા ક્વિન્ટલ છે?",
+  ml: "നമസ്കാരം! ഞാൻ ഫസൽനീതി. ഏത് വിളയാണ് വിൽക്കേണ്ടത്, ഏകദേശം എത്ര ക്വിന്റൽ ഉണ്ട്?",
+  or: "ନମସ୍କାର! ମୁଁ ଫସଲନୀତି। କହନ୍ତୁ, କେଉଁ ଫସଲ ବିକିବାକୁ ଅଛି ଆଉ ପାଖାପାଖି କେତେ କ୍ୱିଣ୍ଟାଲ?",
+};
+
 type Phase = "idle" | "listening" | "transcribing" | "thinking" | "speaking";
 
 interface Message {
   id: number;
   role: "user" | "assistant";
   text: string;
-  lang: Language;
+  lang: VoiceLanguage;
 }
 
 /**
@@ -62,7 +86,7 @@ interface Message {
  *   browser, and AI answers grounded in the farmer's comparison and official mandi prices.
  * - Without it: the browser's own speech features and ready-made answers.
  */
-export default function Assistant({ autoListen = false, startHandsFree = false }: { autoListen?: boolean; startHandsFree?: boolean }) {
+export default function Assistant({ autoListen = false, startHandsFree = true }: { autoListen?: boolean; startHandsFree?: boolean }) {
   const { t, language, setLanguage, speechLang } = useLanguage();
   const sale = useSale();
   const customBuyers = useCustomBuyers();
@@ -75,6 +99,9 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
   const [notice, setNotice] = useState<string | null>(null);
   const [natural, setNatural] = useState<boolean | null>(null);
   const [handsFree, setHandsFree] = useState(startHandsFree);
+  const [extraLang, setExtraLang] = useState<ExtraVoice | null>(null);
+  const voiceLang: VoiceLanguage = extraLang ?? language;
+  const voiceSpeech = extraLang ? EXTRA_VOICE.find((l) => l.code === extraLang)!.speech : speechLang;
 
   // Refs so async callbacks always see the latest values.
   const messagesRef = useRef<Message[]>([]);
@@ -87,10 +114,13 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
   const idRef = useRef(0);
   const quietRef = useRef(0); // consecutive "heard nothing" in hands-free mode
   const listenRef = useRef<() => void>(() => {});
-  const liveRef = useRef({ sale, customBuyers, catalog, language, speechLang, natural, t, labelOf });
+  const beginRef = useRef<() => void>(() => {});
+  const greetedRef = useRef(new Set<VoiceLanguage>());
+  // `language` here is the conversation's language (may be a voice-only one); `t` stays the app's.
+  const liveRef = useRef({ sale, customBuyers, catalog, language: voiceLang, speechLang: voiceSpeech, natural, t, labelOf });
   // Keep the latest values available to async callbacks (updated after every render).
   useLayoutEffect(() => {
-    liveRef.current = { sale, customBuyers, catalog, language, speechLang, natural, t, labelOf };
+    liveRef.current = { sale, customBuyers, catalog, language: voiceLang, speechLang: voiceSpeech, natural, t, labelOf };
   });
 
   // Load the government crop list early so any crop the farmer names is recognised.
@@ -138,7 +168,7 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
     stopEverything();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the button after stopping external audio/mic
     setPhase("idle");
-  }, [language, stopEverything]);
+  }, [voiceLang, stopEverything]);
 
   /** Up-to-date "is the natural voice connected?" (re-checks if it was not, e.g. key just added). */
   const ensureNatural = async (): Promise<boolean> => {
@@ -226,7 +256,7 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
     // and update the calculator so the screen matches the answer.
     const parsed = parseSaleRequest(text);
     // Quantity said in words ("ਵੀਹ ਕੁਇੰਟਲ", "साढ़े बारह क्विंटल"): let the AI read the number.
-    if (parsed.quantity === undefined && useAi && !/[0-9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF]/.test(text)) {
+    if (parsed.quantity === undefined && useAi && !/[0-9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/.test(text)) {
       const q = await extractQuantity(text);
       if (q !== null) parsed.quantity = q;
     }
@@ -246,10 +276,14 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
           transportPct: s.transportPct,
           customBuyers: custom,
         });
-        const turns: ChatTurn[] = messagesRef.current
-          .filter((m) => m.lang === lang)
-          .slice(-7)
-          .map((m) => ({ role: m.role, content: m.text.slice(0, 800) }));
+        // The spoken opener starts every conversation, so the AI knows what it already asked.
+        const turns: ChatTurn[] = [
+          { role: "assistant", content: OPENER[lang] },
+          ...messagesRef.current
+            .filter((m) => m.lang === lang)
+            .slice(-15)
+            .map((m) => ({ role: m.role, content: m.text.slice(0, 800) })),
+        ];
         let reply = await getAnswer(lang, turns, facts);
         // Demo data must never sound like a real offer: the app (not the AI) always says so.
         if (facts.buyers?.some((b) => b.kind.startsWith("example"))) reply = `${reply.trim()} ${tr("detail.demoNote")}`;
@@ -348,16 +382,28 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
     setPhase("listening");
     rec.start();
   };
+  /** Start of a hands-free conversation: FasalNiti greets out loud and asks, then listens. */
+  const begin = async () => {
+    const lang = liveRef.current.language;
+    const fresh = !greetedRef.current.has(lang) && !messagesRef.current.some((m) => m.lang === lang);
+    if (!fresh || !handsFreeRef.current) return listen();
+    greetedRef.current.add(lang);
+    const useAi = await ensureNatural();
+    stopEverything();
+    setNotice(null);
+    speakOut(OPENER[lang], useAi); // hands-free: listening starts when the greeting ends
+  };
   useLayoutEffect(() => {
     listenRef.current = () => void listen();
+    beginRef.current = () => void begin();
   });
 
-  // Opened from "Start talking": begin listening right away.
+  // Opened from "Start talking": begin the conversation right away.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!autoListen || autoStarted.current || natural === null) return;
     autoStarted.current = true;
-    listenRef.current();
+    beginRef.current();
   }, [autoListen, natural]);
 
   const micPressed = () => {
@@ -372,7 +418,7 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
       setPhase("idle");
       return;
     }
-    if (phase === "idle") void listen();
+    if (phase === "idle") void begin();
   };
 
   const busy = phase === "thinking" || phase === "transcribing";
@@ -385,7 +431,7 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
           ? t("talk.speaking")
           : t("talk.tap");
 
-  const visible = messages.filter((m) => m.lang === language);
+  const visible = messages.filter((m) => m.lang === voiceLang);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -406,12 +452,18 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
           </div>
         </div>
         <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value as Language)}
-          aria-label={t("nav.chooseLanguage")}
+          value={voiceLang}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (isLanguage(v)) {
+              setExtraLang(null);
+              setLanguage(v);
+            } else setExtraLang(v as ExtraVoice);
+          }}
+          aria-label={t("talk.voiceLanguage")}
           className="min-h-10 rounded-full border border-line bg-surface px-3 text-sm font-semibold text-ink"
         >
-          {LANGUAGES.map((l) => (
+          {[...LANGUAGES, ...EXTRA_VOICE].map((l) => (
             <option key={l.code} value={l.code}>
               {l.native}
             </option>
@@ -428,7 +480,7 @@ export default function Assistant({ autoListen = false, startHandsFree = false }
 
       {/* Conversation */}
       <div ref={listRef} className="mt-4 max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
-        <p className="w-fit max-w-[92%] rounded-2xl rounded-bl-sm bg-surface-alt px-4 py-3 text-ink">{t("talk.greeting")}</p>
+        <p className="w-fit max-w-[92%] rounded-2xl rounded-bl-sm bg-surface-alt px-4 py-3 text-ink">{OPENER[voiceLang]}</p>
         {visible.map((m) =>
           m.role === "user" ? (
             <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-leaf-soft px-4 py-2 text-ink">
