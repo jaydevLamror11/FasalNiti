@@ -28,7 +28,8 @@ function fakeSarvam(handlers) {
 }
 
 test("a natural voice is chosen for every language, from the documented catalog", () => {
-  assert.deepEqual(Object.keys(VOICE_FOR_LANGUAGE).sort(), ["bn", "en", "hi", "kn", "mr", "pa", "ta", "te"]);
+  assert.deepEqual(Object.keys(VOICE_FOR_LANGUAGE).sort(), ["bn", "en", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"]);
+  assert.equal(VOICE_FOR_LANGUAGE.gu, "bhavik_gu_conversation");
   assert.equal(VOICE_FOR_LANGUAGE.hi, "simran_hi_conversation");
   assert.equal(VOICE_FOR_LANGUAGE.pa, "anand_pa_conversation");
 });
@@ -126,7 +127,7 @@ test("handler validates input strictly", async () => {
   assert.equal((await send({ type: "reply", language: "hi", turns: [] })).status, 400); // no question
   assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "assistant", content: "a" }] })).status, 400); // must end with user
   assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "user", content: "a".repeat(801) }] })).status, 400); // too long
-  assert.equal((await send({ type: "reply", language: "hi", turns: Array(9).fill({ role: "user", content: "a" }) })).status, 400); // too many
+  assert.equal((await send({ type: "reply", language: "hi", turns: Array(17).fill({ role: "user", content: "a" }) })).status, 400); // too many
   assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "user", content: "a" }], facts: { x: "y".repeat(9000) } })).status, 413);
   assert.equal((await send({ type: "nope" })).status, 400);
 
@@ -169,4 +170,14 @@ test("browser recording types are cleaned for Sarvam (the 'could not answer' bug
   };
   await transcribe(new Blob(["x"], { type: "audio/webm;codecs=opus" }), "speech.webm", "hi", { apiKey: "k", fetchImpl });
   assert.equal(sentType, "audio/webm");
+});
+
+test("voice-only languages use Sarvam's codes (Odia is od-IN) and the prompt asks a follow-up", async () => {
+  const { SARVAM_LANGUAGE_CODE } = await import("../supabase/functions/_shared/sarvam.ts");
+  assert.equal(SARVAM_LANGUAGE_CODE.or, "od-IN");
+  assert.equal(SARVAM_LANGUAGE_CODE.ml, "ml-IN");
+  const p = systemPrompt("gu", {});
+  assert.match(p, /Gujarati \(Gujarati script\)/);
+  assert.match(p, /ONE short, natural follow-up question/);
+  assert.match(p, /Never ask again for something the farmer already told you/);
 });

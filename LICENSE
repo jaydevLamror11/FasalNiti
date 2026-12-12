@@ -1,0 +1,32 @@
+FasalNiti — Proprietary Licence
+
+Copyright (c) 2026 Jaydev Lamror. All rights reserved.
+
+This repository is published so that it can be viewed and evaluated. Viewing the source
+code on GitHub does not give you any licence to use it.
+
+Without prior written permission from the copyright holder, you may NOT:
+  1. copy, modify, merge, translate or create derivative works of this software,
+     in whole or in part;
+  2. use, run, host, deploy or offer this software (or any part of it) as a product
+     or service, commercial or otherwise;
+  3. publish, distribute, sublicense, sell or rent copies of this software;
+  4. use the FasalNiti name, logo or branding;
+  5. remove or alter this notice or any copyright notice in the software.
+
+GitHub's Terms of Service allow other GitHub users to view and fork this public
+repository on GitHub. A fork is covered by this licence and grants no further rights.
+
+To request permission (for example for research, a pilot with a farmer group, or a
+partnership), write to fasalniti@gmail.com.
+
+Third-party material keeps its own licence and is not covered by this one:
+  - Mandi price data: AGMARKNET (Directorate of Marketing & Inspection, Govt. of India)
+    via data.gov.in, under the Government Open Data License – India.
+  - Open-source dependencies listed in package.json, under their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+Prices and calculations shown by FasalNiti are guidance, not financial advice.

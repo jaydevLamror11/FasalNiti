@@ -2,6 +2,7 @@ import {
   BadgeIndianRupee,
   Boxes,
   Building2,
+  Gauge,
   ClipboardCheck,
   Handshake,
   Home,
@@ -44,6 +45,7 @@ export const NAV: NavTab[] = [
     icon: Home,
     items: [
       { href: "/", label: "side.overview", icon: LayoutDashboard },
+      { href: "/dashboard", label: "side.dashboard", icon: Gauge },
       { href: "/about", label: "nav.about", icon: Sprout },
       { href: "/contact", label: "nav.contact", icon: Mail },
       { href: "/privacy", label: "footer.privacy", icon: ShieldCheck },

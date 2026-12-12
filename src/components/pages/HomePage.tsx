@@ -1,10 +1,9 @@
 "use client";
 
 import React, { useLayoutEffect, useState } from "react";
-import { X } from "lucide-react";
-import Assistant from "@/components/Assistant";
+import TalkDialog from "@/components/TalkDialog";
 import Link from "next/link";
-import { ArrowRight, BadgeIndianRupee, ClipboardCheck, Handshake, Landmark, Languages, ListOrdered, Mic, PackagePlus, ShoppingBasket, Trophy, Warehouse } from "lucide-react";
+import { ArrowRight, BadgeIndianRupee, ClipboardCheck, Gauge, Handshake, Landmark, Languages, ListOrdered, Mic, PackagePlus, ShoppingBasket, Trophy, Warehouse } from "lucide-react";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { LanguageGrid } from "@/components/LanguagePicker";
 import { useLanguage } from "@/context/LanguageContext";
@@ -19,6 +18,7 @@ const EXAMPLE: { id: string; label: TranslationKey }[] = [
 ];
 
 const QUICK: { href: string; icon: typeof Trophy; title: TranslationKey; desc: TranslationKey }[] = [
+  { href: "/dashboard", icon: Gauge, title: "side.dashboard", desc: "dash.heroTitle" },
   { href: "/app", icon: Trophy, title: "side.bestPrice", desc: "calc.sub" },
   { href: "/prices", icon: BadgeIndianRupee, title: "side.mandiPrices", desc: "mandi.sub" },
   { href: "/app/list", icon: PackagePlus, title: "side.listProduce", desc: "list.sub" },
@@ -48,7 +48,10 @@ export default function HomePage() {
       <PageHeader title={t("home.title")} sub={t("home.sub")} />
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <ButtonLink href="/app">
+        <ButtonLink href="/dashboard">
+          {t("dash.cta")} <ArrowRight className="h-5 w-5" aria-hidden />
+        </ButtonLink>
+        <ButtonLink href="/app" variant="secondary">
           {t("home.ctaSell")} <ArrowRight className="h-5 w-5" aria-hidden />
         </ButtonLink>
         <ButtonLink href="/buyers" variant="secondary">
@@ -181,29 +184,7 @@ export default function HomePage() {
         </aside>
       </div>
 
-      {talking && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("home.voiceTitle")}
-          onKeyDown={(e) => e.key === "Escape" && setTalking(false)}
-        >
-          <div className="max-h-[95dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-bg p-3 sm:rounded-3xl sm:p-4">
-            <div className="mb-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setTalking(false)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-surface px-4 font-bold text-ink ring-1 ring-line"
-              >
-                <X className="h-5 w-5" aria-hidden /> {t("talk.end")}
-              </button>
-            </div>
-            {/* Unmounting the assistant on close stops the mic and the voice. */}
-            <Assistant autoListen startHandsFree />
-          </div>
-        </div>
-      )}
+      {talking && <TalkDialog onClose={() => setTalking(false)} />}
     </div>
   );
 }

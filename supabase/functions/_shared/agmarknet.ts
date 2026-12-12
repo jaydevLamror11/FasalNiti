@@ -418,6 +418,8 @@ export interface PriceSummary {
   mixedDates: boolean;
   /** Median modal price of rows reported on latestDate (null if none). */
   referencePrice: number | null;
+  /** Median modal price per report date for the same filters, oldest first (last 7 report dates). */
+  trend: { date: string; modalPrice: number; reports: number }[];
 }
 
 const uniqueSorted = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
@@ -457,7 +459,18 @@ export function summarize(quotes: MandiQuote[], query: PriceQuery): PriceSummary
   const latestDate = rows.length ? rows[0].arrivalDate : null;
   const referencePrice = median(rows.filter((r) => r.arrivalDate === latestDate).map((r) => r.modalPrice));
 
-  return { rows, options: { states, districts, varieties }, latestDate, mixedDates: dates.size > 1, referencePrice };
+  // Trend uses every cached report (not only each lot's newest), with the same place/variety filters.
+  const byDate = new Map<string, number[]>();
+  for (const q of forCrop) {
+    if ((query.state && q.state !== query.state) || (query.district && q.district !== query.district) || (query.variety && q.variety !== query.variety)) continue;
+    byDate.set(q.arrivalDate, [...(byDate.get(q.arrivalDate) ?? []), q.modalPrice]);
+  }
+  const trend = [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-7)
+    .map(([date, prices]) => ({ date, modalPrice: median(prices)!, reports: prices.length }));
+
+  return { rows, options: { states, districts, varieties }, latestDate, mixedDates: dates.size > 1, referencePrice, trend };
 }
 
 /** Today's date in India (IST, UTC+5:30) as YYYY-MM-DD — mandis report on Indian dates. */

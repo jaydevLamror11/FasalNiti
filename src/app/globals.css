@@ -1,7 +1,7 @@
-/* Manrope for Latin text + Noto Sans for each Indian script we support.
+/* Plus Jakarta Sans for Latin text, Outfit for big numbers, + Noto Sans for each Indian script we support.
    Google Fonts splits files by unicode-range, so a visitor only downloads
    the script they actually read. */
-@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=Noto+Sans+Gujarati:wght@400;600&family=Noto+Sans+Malayalam:wght@400;600&family=Noto+Sans+Oriya:wght@400;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @variant dark (&:where(.dark, .dark *));
@@ -23,27 +23,32 @@
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
   --color-loss: var(--loss);
+  --color-wheat: var(--wheat);
+  --color-profit: var(--profit);
 
-  --font-sans: "Manrope", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans Bengali",
-    "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", system-ui, -apple-system,
-    sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans Bengali",
+    "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Gujarati", "Noto Sans Malayalam",
+    "Noto Sans Oriya", system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
 }
 
 :root {
-  --bg: #f3f5f0;
+  --bg: #fbf8f1;
   --surface: #ffffff;
-  --surface-alt: #f1f3ec;
-  --line: #e2e6dc;
-  --ink: #1d2a20;
-  --ink-soft: #55645a;
-  --brand: #243f30;
-  --brand-hover: #1a2f24;
+  --surface-alt: #f5f0e4;
+  --line: #e6dfd1;
+  --ink: #1c1917;
+  --ink-soft: #57534e;
+  --brand: #1f5e3b;
+  --brand-hover: #174a2e;
   --on-brand: #fafaf4;
   --leaf: #3f6b3a;
   --leaf-soft: #e4eed9;
   --gold: #f0df95;
   --gold-soft: #fff6d6;
-  --loss: #b42318;
+  --loss: #c2410c;
+  --wheat: #d98a1c;
+  --profit: #15803d;
   color-scheme: light;
 }
 
@@ -62,6 +67,8 @@ html.dark {
   --gold: #e0c982;
   --gold-soft: #2c2a1c;
   --loss: #ff8a7a;
+  --wheat: #e9a640;
+  --profit: #6fcf8e;
   color-scheme: dark;
 }
 
@@ -131,4 +138,18 @@ input[type="number"] {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Crop sway for the 2.5D hero fallback (off when the phone asks for less motion). */
+@keyframes sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+.animate-sway {
+  animation: sway 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-sway { animation: none; }
 }

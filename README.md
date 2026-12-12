@@ -11,7 +11,8 @@
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3ecf8e?logo=supabase&logoColor=white)](https://supabase.com)
 [![AGMARKNET](https://img.shields.io/badge/Prices-AGMARKNET%20(Govt.%20of%20India)-orange)](https://www.data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi)
 [![Voice](https://img.shields.io/badge/Voice-Sarvam%20AI-6b4fbb)](https://www.sarvam.ai)
-[![Languages](https://img.shields.io/badge/Languages-8-2f6f3a)](#-in-the-farmers-own-language)
+[![Languages](https://img.shields.io/badge/Languages-8%20app%20%C2%B7%2011%20voice-2f6f3a)](#-in-the-farmers-own-language)
+[![License](https://img.shields.io/badge/License-Proprietary-c2410c)](LICENSE)
 
 <img src="docs/screenshots/home.png" alt="FasalNiti home page" width="900" />
 
@@ -42,6 +43,7 @@ Most farmers sell to whoever quotes the highest price per quintal. But a buyer f
 
 | | Feature | What the farmer gets |
 | :---: | :--- | :--- |
+| 📊 | **Profit dashboard** | Pick a crop and quantity, compare nearby mandis on today's official prices after transport (by tractor, tempo or truck), hamali, storage and aadhat — the mandi leaving the most money gets a golden badge. Includes a 7-day price trend and a "sell now or hold" hint. |
 | 🏆 | **Best price** | Every buyer ranked by money in hand, with a full cost breakdown, a kept-vs-cut bar, and profit after the cost of growing. |
 | 🎙️ | **Talk to FasalNiti** | A hands-free voice conversation in a natural Indian voice — ask anything about selling, in your own language. |
 | 📈 | **Government mandi prices** | Official AGMARKNET prices for **every commodity the government reports**, with report dates, by state, district and variety. |
@@ -69,7 +71,9 @@ Most farmers sell to whoever quotes the highest price per quintal. But a buyer f
 
 ## 🎙️ Talk to FasalNiti — a voice that sounds like home
 
-Tap **Talk to FasalNiti** and just speak. FasalNiti listens, answers out loud in a **natural Indian voice**, then listens again — a real conversation, hands-free.
+Tap **Talk to FasalNiti** and just speak. FasalNiti **greets you and asks first**, listens, answers out loud in a **natural Indian voice**, then asks a follow-up question and listens again — a real conversation, hands-free. It remembers the last ~8 exchanges, so it never asks twice for something you already said.
+
+- **11 conversation languages:** the app's 8, plus **Gujarati, Malayalam and Odia** (voice only), each with a native conversational voice.
 
 - **Natural voices for every language** (Sarvam AI Bulbul) — e.g. `simran_hi_conversation` for Hindi, `anand_pa_conversation` for Punjabi. No robotic phone voice.
 - **Understands Indian speech** (Sarvam Saaras) in Chrome, Android, Firefox and iPhone Safari — including quantities said in words (*"साढ़े बारह क्विंटल"*, *"ਵੀਹ ਕੁਇੰਟਲ"*).
@@ -170,7 +174,7 @@ Everything degrades gracefully: without keys the app runs in **demo mode** with 
 
 ```bash
 npm run dev                         # local development (includes local API routes for prices and voice)
-npm test                            # 42 tests: net value engine, AGMARKNET pipeline, voice backend
+npm test                            # 48 tests: net value engine, AGMARKNET pipeline, voice backend, profit dashboard
 npx tsc --noEmit && npx eslint src  # type-check and lint
 OUTPUT_EXPORT=true npm run build    # static production build (what Firebase serves)
 ```
@@ -224,3 +228,11 @@ docs/screenshots/           images used in this README
 © 2026 FasalNiti. All rights reserved.
 
 </div>
+
+---
+
+## 📄 Licence
+
+**Proprietary — all rights reserved.** © 2026 Jaydev Lamror. The code is public so it can be viewed and evaluated; copying, running, hosting or reusing any part of it needs written permission. See [LICENSE](LICENSE). Mandi price data is AGMARKNET (Govt. of India) under the Government Open Data License – India.
+
+Found a security problem? Please report it privately — see [SECURITY.md](SECURITY.md).
