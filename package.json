@@ -10,7 +10,7 @@
     "test": "node --test test/calculator.test.mjs test/features.test.mjs test/agmarknet.test.mjs test/voice.test.mjs test/dashboard.test.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.55.0",
     "next": "16.4.6",
     "react": "19.3.0",
