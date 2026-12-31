@@ -210,14 +210,14 @@ export default function PricesPage() {
                           <dd className="font-bold tabular-nums">{formatRupees(r.maxPrice)}</dd>
                         </div>
                       </dl>
-                      <div className="flex flex-col items-stretch gap-1 lg:items-end">
+                      <div className="flex flex-col items-stretch gap-1 lg:shrink-0 lg:items-end">
                         {quantity > 0 && (
                           <p className="text-sm text-ink-soft lg:text-right">
                             {t("calc.gross")} ({quantity} × {formatRupees(r.modalPrice)}):{" "}
                             <span className="font-bold text-ink tabular-nums">{formatRupees(quantity * r.modalPrice)}</span>
                           </p>
                         )}
-                        <button type="button" onClick={() => openCompare(r)} className={`${buttonStyles.secondary} min-h-11`}>
+                        <button type="button" onClick={() => openCompare(r)} className={`${buttonStyles.secondary} min-h-11 lg:whitespace-nowrap`}>
                           <Scale className="h-4 w-4" aria-hidden /> {t("mandi.compare")}
                         </button>
                       </div>
