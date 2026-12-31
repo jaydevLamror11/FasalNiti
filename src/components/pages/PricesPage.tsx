@@ -135,6 +135,7 @@ export default function PricesPage() {
         </Notice>
       )}
 
+      {data?.demo && <Notice tone="gold" icon={AlertTriangle}>{t("dash.demoPrices")}</Notice>}
       {data && data.status === "stale" && data.reason && <Notice tone="gold" icon={AlertTriangle}>{t("mandi.stale")}</Notice>}
       {summary?.mixedDates && <Notice tone="gold" icon={Info}>{t("mandi.mixedDates")}</Notice>}
 

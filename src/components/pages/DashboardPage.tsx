@@ -162,7 +162,7 @@ export default function DashboardPage() {
   useEffect(() => () => setTalking(false), []);
 
   // ---- Official prices for the farmer's area (shared with the top bar and the home board) ----
-  const { states, state, districts, district, data, summary, rows, trend, loading, offline, notConfigured, empty, retry } = useAreaPrices(sale.crop);
+  const { states, state, districts, district, data, summary, rows, trend, loading, offline, notConfigured, empty, demo, retry } = useAreaPrices(sale.crop);
   const setPlace = (p: { state: string; district: string }) => placeStore.set(p);
 
   // ---- The farmer's lot and costs ----
@@ -289,6 +289,8 @@ export default function DashboardPage() {
           </h2>
           {summary?.latestDate && <p className="text-sm text-ink-soft">{t("dash.source", { date: formatReportDate(summary.latestDate) })}</p>}
         </div>
+
+        {demo && <p className="rounded-xl bg-wheat px-3 py-2 text-sm font-bold text-[#1c1917]">{t("dash.demoPrices")}</p>}
 
         {data?.status === "stale" && rows.length > 0 && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gold-soft p-3 ring-1 ring-line">
