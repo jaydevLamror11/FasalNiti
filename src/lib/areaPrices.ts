@@ -23,6 +23,8 @@ export function useAreaPrices(commodity: CommodityKey) {
   const districts = summary?.options.districts ?? NO_ROWS;
   const loading = entry.status === "loading" || all.status === "loading";
   const offline = entry.status === "error" || (data?.status === "unavailable" && data.reason !== "no_data");
+  // No price source set up at all: retrying can never help, so the UI says so instead.
+  const notConfigured = (entry.status === "error" && entry.reason === "not_configured") || data?.reason === "not_configured";
   return {
     place,
     states,
@@ -35,6 +37,7 @@ export function useAreaPrices(commodity: CommodityKey) {
     trend: summary?.trend ?? NO_ROWS,
     loading,
     offline,
+    notConfigured,
     empty: !loading && !offline && rows.length === 0,
     demo: data?.demo === true,
     retry: () => {
