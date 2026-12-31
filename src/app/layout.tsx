@@ -8,9 +8,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  viewportFit: "cover", // lets the bottom tab bar sit above the phone's home indicator
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fbf8f1" },
-    { media: "(prefers-color-scheme: dark)", color: "#101a16" },
+    { media: "(prefers-color-scheme: dark)", color: "#15120e" },
   ],
 };
 

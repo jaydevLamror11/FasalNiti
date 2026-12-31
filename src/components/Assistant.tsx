@@ -3,24 +3,26 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Loader2, Mic, Sparkles, Sprout, Square, Volume2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { buildAssistantFacts } from "@/lib/assistantFacts";
+import { buildAssistantFacts, placeFromVoice } from "@/lib/assistantFacts";
 import { detectCommodity, useCommodityLabel, type CommodityKey } from "@/lib/commodity";
 import { LANGUAGES, formatRupees, isLanguage, type TranslationKey } from "@/lib/i18n";
 import { loadMandiPrices, useMandiCatalog } from "@/lib/mandiApi";
+import { placeStore, usePlace } from "@/lib/placeStore";
 import { comparisonBuyers, parseSaleRequest, rankForSale } from "@/lib/sale";
 import { saleStore, toNumber, useSale } from "@/lib/saleStore";
 import { useCustomBuyers } from "@/lib/storage";
 import {
   VoiceError,
   canRecord,
-  extractQuantity,
   getAnswer,
   naturalVoiceAvailable,
   speakNaturally,
   startRecording,
   transcribeSpeech,
+  understand,
   type ChatTurn,
   type Recording,
+  type Understood,
   type VoiceLanguage,
 } from "@/lib/voice";
 
@@ -71,6 +73,23 @@ const OPENER: Record<VoiceLanguage, string> = {
   or: "ନମସ୍କାର! ମୁଁ ଫସଲନୀତି। କହନ୍ତୁ, କେଉଁ ଫସଲ ବିକିବାକୁ ଅଛି ଆଉ ପାଖାପାଖି କେତେ କ୍ୱିଣ୍ଟାଲ?",
 };
 
+/** Longest an answer waits for the AI to read quantities in words and places, before going ahead without them. */
+const UNDERSTAND_BUDGET_MS = 3000;
+const HEARD_NOTHING: Understood = { quantity: null, home: null, asked: null };
+
+/** Best installed voice for the phone's own speech: an Indian one for the language, Indian English for English. */
+function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
+  const voices = window.speechSynthesis.getVoices();
+  const norm = (l: string) => l.replace("_", "-").toLowerCase();
+  const base = norm(lang).split("-")[0];
+  const good = /natural|online|neural|premium|enhanced|google|lekha|rishi|veena|neerja|swara|madhur|prabhat|kiyara|aditi|raveena/i;
+  for (const tier of base === "en" ? ["en-in", "en-gb", "en"] : [norm(lang), base]) {
+    const match = voices.filter((v) => norm(v.lang).startsWith(tier));
+    if (match.length) return match.find((v) => good.test(v.name)) ?? match[0];
+  }
+  return undefined;
+}
+
 type Phase = "idle" | "listening" | "transcribing" | "thinking" | "speaking";
 
 interface Message {
@@ -92,6 +111,7 @@ export default function Assistant({ autoListen = false, startHandsFree = true }:
   const customBuyers = useCustomBuyers();
   const catalog = useMandiCatalog();
   const labelOf = useCommodityLabel();
+  const place = usePlace();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -117,15 +137,17 @@ export default function Assistant({ autoListen = false, startHandsFree = true }:
   const beginRef = useRef<() => void>(() => {});
   const greetedRef = useRef(new Set<VoiceLanguage>());
   // `language` here is the conversation's language (may be a voice-only one); `t` stays the app's.
-  const liveRef = useRef({ sale, customBuyers, catalog, language: voiceLang, speechLang: voiceSpeech, natural, t, labelOf });
+  const liveRef = useRef({ sale, customBuyers, catalog, place, language: voiceLang, speechLang: voiceSpeech, natural, t, labelOf });
   // Keep the latest values available to async callbacks (updated after every render).
   useLayoutEffect(() => {
-    liveRef.current = { sale, customBuyers, catalog, language: voiceLang, speechLang: voiceSpeech, natural, t, labelOf };
+    liveRef.current = { sale, customBuyers, catalog, place, language: voiceLang, speechLang: voiceSpeech, natural, t, labelOf };
   });
 
-  // Load the government crop list early so any crop the farmer names is recognised.
+  // Load the government crop list early so any crop the farmer names is recognised,
+  // and the phone's voices (some browsers list them only after a first request).
   useEffect(() => {
     void loadMandiPrices({ commodity: liveRef.current.sale.crop });
+    if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
   }, []);
 
   useEffect(() => {
@@ -191,7 +213,7 @@ export default function Assistant({ autoListen = false, startHandsFree = true }:
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = liveRef.current.speechLang;
-      const voice = window.speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === liveRef.current.speechLang);
+      const voice = pickVoice(liveRef.current.speechLang);
       if (voice) u.voice = voice;
       u.rate = 0.95;
       u.onend = done;
@@ -211,7 +233,11 @@ export default function Assistant({ autoListen = false, startHandsFree = true }:
       if (token !== speechTokenRef.current) return; // stopped or replaced meanwhile
       stopAudioRef.current = null;
       setPhase("idle");
-      if (handsFreeRef.current) listenRef.current();
+      // A short pause before the mic opens, so it doesn't catch the end of our own voice.
+      if (handsFreeRef.current)
+        setTimeout(() => {
+          if (token === speechTokenRef.current && handsFreeRef.current) listenRef.current();
+        }, 250);
     };
     setPhase("speaking");
     if (natural) {
@@ -250,16 +276,17 @@ export default function Assistant({ autoListen = false, startHandsFree = true }:
     setPhase("thinking");
 
     const useAi = await ensureNatural();
-    const { sale: s, catalog: cat, language: lang, customBuyers: custom, t: tr } = liveRef.current;
+    const { sale: s, catalog: cat, language: lang, customBuyers: custom, t: tr, place: home } = liveRef.current;
 
     // Understand crop and quantity (any crop in the government data, any of the 8 languages)
     // and update the calculator so the screen matches the answer.
     const parsed = parseSaleRequest(text);
-    // Quantity said in words ("ਵੀਹ ਕੁਇੰਟਲ", "साढ़े बारह क्विंटल"): let the AI read the number.
-    if (parsed.quantity === undefined && useAi && !/[0-9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/.test(text)) {
-      const q = await extractQuantity(text);
-      if (q !== null) parsed.quantity = q;
-    }
+    // Quantity in words ("ਵੀਹ ਕੁਇੰਟਲ") and places ("मैं करनाल से हूँ", "पंजाब में क्या भाव है?"): the AI reads
+    // them, but the answer never waits long for it.
+    const heard = useAi
+      ? await Promise.race([understand(text), new Promise<Understood>((r) => setTimeout(() => r(HEARD_NOTHING), UNDERSTAND_BUDGET_MS))])
+      : HEARD_NOTHING;
+    if (parsed.quantity === undefined && heard.quantity !== null) parsed.quantity = heard.quantity;
     const mentioned = detectCommodity(text, cat.length ? cat.map((c) => c.key) : []) ?? parsed.crop ?? null;
     const commodity = mentioned ?? s.crop;
     if (mentioned || parsed.quantity !== undefined) {
@@ -269,19 +296,24 @@ export default function Assistant({ autoListen = false, startHandsFree = true }:
 
     try {
       if (useAi) {
+        // "I'm from Karnal": remember it, so the screens and every later answer use their own mandis.
+        const said = heard.home ? await placeFromVoice(heard.home, commodity) : null;
+        if (said) placeStore.set(said);
         const facts = await buildAssistantFacts({
           commodity,
           quantity,
           cultivationCost: toNumber(s.costInput),
           transportPct: s.transportPct,
           customBuyers: custom,
+          place: said ?? home,
+          asked: heard.asked,
         });
         // The spoken opener starts every conversation, so the AI knows what it already asked.
         const turns: ChatTurn[] = [
           { role: "assistant", content: OPENER[lang] },
           ...messagesRef.current
             .filter((m) => m.lang === lang)
-            .slice(-15)
+            .slice(-30)
             .map((m) => ({ role: m.role, content: m.text.slice(0, 800) })),
         ];
         let reply = await getAnswer(lang, turns, facts);

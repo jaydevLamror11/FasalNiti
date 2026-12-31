@@ -18,6 +18,8 @@
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-on-brand: var(--on-brand);
+  --color-board: var(--board);
+  --color-on-board: var(--on-board);
   --color-leaf: var(--leaf);
   --color-leaf-soft: var(--leaf-soft);
   --color-gold: var(--gold);
@@ -29,7 +31,8 @@
   --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans Bengali",
     "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Gujarati", "Noto Sans Malayalam",
     "Noto Sans Oriya", system-ui, -apple-system, sans-serif;
-  --font-display: "Outfit", "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans Bengali",
+    "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", system-ui, sans-serif;
 }
 
 :root {
@@ -42,10 +45,12 @@
   --brand: #1f5e3b;
   --brand-hover: #174a2e;
   --on-brand: #fafaf4;
-  --leaf: #3f6b3a;
-  --leaf-soft: #e4eed9;
+  --board: #1f5e3b; /* the mandi rate board stays deep green in both themes */
+  --on-board: #fbf8f1;
+  --leaf: #2f6a3f;
+  --leaf-soft: #e6f0e1;
   --gold: #f0df95;
-  --gold-soft: #fff6d6;
+  --gold-soft: #fcefd6;
   --loss: #c2410c;
   --wheat: #d98a1c;
   --profit: #15803d;
@@ -53,19 +58,21 @@
 }
 
 html.dark {
-  --bg: #101a16;
-  --surface: #17251e;
-  --surface-alt: #203229;
-  --line: #34493b;
-  --ink: #f3f2e8;
-  --ink-soft: #b7c4b7;
+  --bg: #15120e;
+  --surface: #1f1b16;
+  --surface-alt: #2a251e;
+  --line: #3d3529;
+  --ink: #f5efe4;
+  --ink-soft: #c6bba9;
   --brand: #dce9cf;
   --brand-hover: #c9dcb8;
   --on-brand: #183025;
+  --board: #173b28;
+  --on-board: #f5efe4;
   --leaf: #a6c49a;
-  --leaf-soft: #203229;
+  --leaf-soft: #22301f;
   --gold: #e0c982;
-  --gold-soft: #2c2a1c;
+  --gold-soft: #33291a;
   --loss: #ff8a7a;
   --wheat: #e9a640;
   --profit: #6fcf8e;
@@ -104,7 +111,31 @@ h3 {
 }
 
 input[type="range"] {
-  accent-color: var(--leaf);
+  accent-color: var(--brand);
+}
+
+/* Tactile buttons: a solid edge under the button, like a physical key, that sinks when pressed. */
+.press-brand,
+.press-wheat,
+.press-plain {
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.press-brand { box-shadow: 0 4px 0 color-mix(in srgb, var(--brand) 62%, #000); }
+.press-wheat { box-shadow: 0 4px 0 color-mix(in srgb, var(--wheat) 64%, #000); }
+.press-plain { box-shadow: 0 3px 0 var(--line); }
+.press-brand:active,
+.press-wheat:active,
+.press-plain:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 transparent;
+}
+
+/* Horizontal strips (rate cards) scroll by swipe without a scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Remove number spinners — they are tiny and hard to tap. */

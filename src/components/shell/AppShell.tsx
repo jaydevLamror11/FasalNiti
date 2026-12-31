@@ -1,144 +1,109 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Mail, Moon, Sun } from "lucide-react";
+import { Mail, Mic } from "lucide-react";
 import Logo from "@/components/Logo";
-import LanguagePicker from "@/components/LanguagePicker";
+import TalkDialog from "@/components/TalkDialog";
 import { useLanguage } from "@/context/LanguageContext";
-import { useTheme } from "@/context/ThemeContext";
 import { CONTACT_EMAIL } from "@/lib/data";
-import { NAV, activeTabFor, normalisePath } from "./nav";
+import { PlacePill, QuickLang } from "./TopBarControls";
+import { TABS, activeTab } from "./nav";
 
+/**
+ * App frame, phone first: a slim top bar (logo, area, language, voice) and a bottom tab bar with the
+ * five main places. On wide screens the tabs move into the top bar.
+ */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
-  const { theme, toggleTheme } = useTheme();
-  const pathname = normalisePath(usePathname());
-  const activeTab = activeTabFor(pathname);
+  const active = activeTab(usePathname());
+  const [talking, setTalking] = useState(false);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {/* Top bar */}
-      <header className="no-print sticky top-0 z-40 border-b border-line bg-surface">
-        <div className="flex h-16 items-center gap-4 px-4 sm:px-6">
-          <Link href="/" aria-label="FasalNiti" className="shrink-0">
-            <Logo />
+    <div className="min-h-screen">
+      <a href="#main" className="sr-only z-50 rounded-xl bg-brand px-4 py-3 font-bold text-on-brand focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
+        {t("nav.skip")}
+      </a>
+
+      <header className="no-print sticky top-0 z-40 border-b border-line bg-bg/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-bg/85">
+        <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-6">
+          <Link href="/" aria-label="FasalNiti" className="shrink-0 rounded-xl">
+            <Logo compact />
           </Link>
 
-          {/* Desktop tabs */}
-          <nav className="ml-4 hidden h-full items-stretch gap-1 lg:flex" aria-label="Main">
-            {NAV.map((tab) => {
-              const active = tab.id === activeTab.id;
+          <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label={t("nav.menu")}>
+            {TABS.map((tab) => {
+              const on = active === tab.href;
               return (
                 <Link
-                  key={tab.id}
-                  href={tab.items[0].href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-2 border-b-[3px] px-3 font-semibold transition-colors ${
-                    active ? "border-leaf text-ink" : "border-transparent text-ink-soft hover:text-ink"
+                  key={tab.href}
+                  href={tab.href}
+                  aria-current={on ? "page" : undefined}
+                  className={`flex min-h-11 items-center gap-2 rounded-full px-4 font-semibold transition-colors ${
+                    on ? "bg-brand text-on-brand" : "text-ink-soft hover:bg-surface-alt hover:text-ink"
                   }`}
                 >
-                  <tab.icon className="h-5 w-5" aria-hidden />
+                  <tab.icon className="h-[1.1rem] w-[1.1rem]" aria-hidden />
                   {t(tab.label)}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
-            <LanguagePicker />
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+            <PlacePill />
+            <QuickLang />
             <button
               type="button"
-              onClick={toggleTheme}
-              aria-label={t("nav.theme")}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface text-ink hover:border-leaf"
+              onClick={() => setTalking(true)}
+              aria-label={t("dash.talk")}
+              className="press-brand flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-full bg-brand text-on-brand"
             >
-              {theme === "dark" ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+              <Mic className="h-[1.35rem] w-[1.35rem]" aria-hidden />
             </button>
           </div>
         </div>
-
-        {/* Mobile: tabs, then the active tab's sub-pages as chips */}
-        <div className="border-t border-line lg:hidden">
-          <nav className="flex overflow-x-auto" aria-label="Main">
-            {NAV.map((tab) => {
-              const active = tab.id === activeTab.id;
-              return (
-                <Link
-                  key={tab.id}
-                  href={tab.items[0].href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex min-h-12 shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap border-b-[3px] px-4 text-sm font-bold ${
-                    active ? "border-leaf text-ink" : "border-transparent text-ink-soft"
-                  }`}
-                >
-                  <tab.icon className="h-4 w-4" aria-hidden />
-                  {t(tab.label)}
-                </Link>
-              );
-            })}
-          </nav>
-          <nav className="flex gap-2 overflow-x-auto bg-bg px-4 py-2" aria-label={t(activeTab.label)}>
-            {activeTab.items.map((item) => {
-              const active = item.href === pathname;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${
-                    active ? "bg-brand text-on-brand" : "bg-surface text-ink ring-1 ring-line"
-                  }`}
-                >
-                  <item.icon className="h-4 w-4" aria-hidden />
-                  {t(item.label)}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
       </header>
 
-      <div className="flex flex-1">
-        {/* Desktop sidebar */}
-        <aside className="no-print sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-r border-line bg-surface px-3 py-5 lg:block">
-          <p className="mb-2 px-3 text-sm font-semibold text-ink-soft">{t(activeTab.label)}</p>
-          <nav aria-label={t(activeTab.label)}>
-            <ul className="space-y-1">
-              {activeTab.items.map((item) => {
-                const active = item.href === pathname;
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex min-h-11 items-center gap-3 rounded-xl px-3 font-semibold transition-colors ${
-                        active ? "bg-leaf-soft text-ink" : "text-ink-soft hover:bg-surface-alt hover:text-ink"
-                      }`}
-                    >
-                      <item.icon className={`h-5 w-5 ${active ? "text-leaf" : ""}`} aria-hidden />
-                      {t(item.label)}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        </aside>
+      <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-32 pt-4 sm:px-6 lg:pb-16 lg:pt-8">
+        {children}
+      </main>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
-          <footer className="no-print flex flex-col gap-1 border-t border-line px-4 py-4 text-sm text-ink-soft sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-            <span>
-              © 2026 FasalNiti. {t("footer.rights")} {t("footer.made")}
-            </span>
-            <a href={`mailto:${CONTACT_EMAIL}`} className="inline-flex items-center gap-1.5 font-semibold text-leaf hover:underline">
-              <Mail className="h-4 w-4" aria-hidden /> {CONTACT_EMAIL}
-            </a>
-          </footer>
-        </div>
-      </div>
+      <footer className="no-print mx-auto hidden max-w-6xl items-center justify-between gap-4 border-t border-line px-6 py-5 text-sm text-ink-soft lg:flex">
+        <span>
+          © 2026 FasalNiti. {t("footer.rights")} {t("footer.made")}
+        </span>
+        <a href={`mailto:${CONTACT_EMAIL}`} className="inline-flex items-center gap-1.5 font-semibold text-brand hover:underline">
+          <Mail className="h-4 w-4" aria-hidden /> {CONTACT_EMAIL}
+        </a>
+      </footer>
+
+      {/* Phone tab bar */}
+      <nav
+        aria-label={t("nav.menu")}
+        className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      >
+        <ul className="mx-auto grid h-[4.4rem] max-w-lg grid-cols-5">
+          {TABS.map((tab) => {
+            const on = active === tab.href;
+            return (
+              <li key={tab.href}>
+                <Link href={tab.href} aria-current={on ? "page" : undefined} className="flex h-full flex-col items-center justify-center gap-1">
+                  <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors ${on ? "bg-brand text-on-brand" : "text-ink-soft"}`}>
+                    <tab.icon className="h-[1.35rem] w-[1.35rem]" aria-hidden />
+                  </span>
+                  <span className={`max-w-full truncate px-1 text-[0.8rem] leading-none ${on ? "font-bold text-ink" : "font-semibold text-ink-soft"}`}>
+                    {t(tab.label)}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      {talking && <TalkDialog onClose={() => setTalking(false)} />}
     </div>
   );
 }

@@ -1,13 +1,12 @@
 import {
-  BadgeIndianRupee,
   Boxes,
-  Building2,
-  Gauge,
+  Calculator,
   ClipboardCheck,
   Handshake,
-  Home,
+  House,
+  Info,
   Landmark,
-  LayoutDashboard,
+  LayoutGrid,
   LineChart,
   ListChecks,
   Mail,
@@ -17,7 +16,6 @@ import {
   Send,
   ShieldCheck,
   ShoppingBasket,
-  Sprout,
   Trophy,
   Warehouse,
   type LucideIcon,
@@ -30,49 +28,28 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
-export interface NavTab {
-  id: string;
-  label: TranslationKey;
-  icon: LucideIcon;
-  items: NavItem[];
-}
+/** The five main destinations: bottom bar on phones, top links on wide screens. */
+export const TABS: NavItem[] = [
+  { href: "/", label: "tab.home", icon: House },
+  { href: "/dashboard", label: "tab.calc", icon: Calculator },
+  { href: "/prices", label: "tab.prices", icon: LineChart },
+  { href: "/app/voice", label: "tab.voice", icon: Mic },
+  { href: "/more", label: "tab.more", icon: LayoutGrid },
+];
 
-/** Top tabs, each with its own sidebar of sub-pages. Every href is a real page. */
-export const NAV: NavTab[] = [
+/** Every other page, grouped on the "More" screen. Every href is a real page. */
+export const MORE_GROUPS: { title: TranslationKey; items: NavItem[] }[] = [
   {
-    id: "home",
-    label: "tab.home",
-    icon: Home,
-    items: [
-      { href: "/", label: "side.overview", icon: LayoutDashboard },
-      { href: "/dashboard", label: "side.dashboard", icon: Gauge },
-      { href: "/about", label: "nav.about", icon: Sprout },
-      { href: "/contact", label: "nav.contact", icon: Mail },
-      { href: "/privacy", label: "footer.privacy", icon: ShieldCheck },
-    ],
-  },
-  {
-    id: "sell",
-    label: "tab.sell",
-    icon: Scale,
+    title: "tab.sell",
     items: [
       { href: "/app", label: "side.bestPrice", icon: Trophy },
       { href: "/app/list", label: "side.listProduce", icon: PackagePlus },
       { href: "/app/quality", label: "side.quality", icon: ClipboardCheck },
       { href: "/app/offers", label: "side.offers", icon: ListChecks },
-      { href: "/app/voice", label: "nav.voice", icon: Mic },
     ],
   },
   {
-    id: "prices",
-    label: "tab.prices",
-    icon: LineChart,
-    items: [{ href: "/prices", label: "side.mandiPrices", icon: BadgeIndianRupee }],
-  },
-  {
-    id: "storage",
-    label: "tab.storage",
-    icon: Warehouse,
+    title: "tab.storage",
     items: [
       { href: "/storage", label: "side.warehouses", icon: Warehouse },
       { href: "/storage/hold", label: "side.holdOrSell", icon: Scale },
@@ -81,13 +58,19 @@ export const NAV: NavTab[] = [
     ],
   },
   {
-    id: "buyers",
-    label: "tab.buyers",
-    icon: Building2,
+    title: "tab.buyers",
     items: [
       { href: "/buyers/market", label: "side.produceForSale", icon: ShoppingBasket },
       { href: "/buyers", label: "side.why", icon: Handshake },
       { href: "/buyers/partner", label: "side.partner", icon: Send },
+    ],
+  },
+  {
+    title: "more.app",
+    items: [
+      { href: "/about", label: "nav.about", icon: Info },
+      { href: "/contact", label: "nav.contact", icon: Mail },
+      { href: "/privacy", label: "footer.privacy", icon: ShieldCheck },
     ],
   },
 ];
@@ -97,7 +80,8 @@ export function normalisePath(pathname: string) {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-export function activeTabFor(pathname: string): NavTab {
+/** Which main tab a page belongs to: its own tab, else "More". */
+export function activeTab(pathname: string): string {
   const path = normalisePath(pathname);
-  return NAV.find((tab) => tab.items.some((i) => i.href === path)) ?? NAV[0];
+  return TABS.find((t) => t.href === path)?.href ?? "/more";
 }

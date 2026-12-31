@@ -23,6 +23,7 @@ import {
   type MandiPricesResponse,
   type MandiQuote,
 } from "../../../../supabase/functions/_shared/agmarknet";
+import { demoAgmarknetRecords } from "@/lib/agmarknetDemo";
 
 const cache = {
   quotes: new Map<string, MandiQuote>(), // accumulates across refreshes, like the Postgres cache
@@ -32,7 +33,11 @@ const cache = {
   lastError: null as AgmarknetErrorCode | null,
   /** A refresh in progress; concurrent requests wait for it instead of reporting stale data. */
   inFlight: null as Promise<void> | null,
+  demo: false,
 };
+
+/** MANDI_DEMO=1 without a key: serve labelled example records so the UI can be reviewed. */
+const demoMode = () => !process.env.DATA_GOV_IN_API_KEY && process.env.MANDI_DEMO === "1";
 
 function ttlMs() {
   const v = Number(process.env.MANDI_CACHE_TTL_MINUTES ?? "60");
@@ -42,7 +47,8 @@ function ttlMs() {
 async function refreshIfExpired() {
   if (cache.inFlight) return cache.inFlight; // share the refresh already running
   const now = Date.now();
-  const fresh = cache.lastSuccess && now - new Date(cache.lastSuccess).getTime() <= ttlMs();
+  // A key added or removed in .env.local switches between real and example prices right away.
+  const fresh = cache.lastSuccess && now - new Date(cache.lastSuccess).getTime() <= ttlMs() && demoMode() === cache.demo;
   // After a failure, wait a minute before trying the source again.
   if (fresh || (cache.lastError && now - cache.lastAttempt < 60_000)) return;
   cache.lastAttempt = now;
@@ -54,7 +60,12 @@ async function refreshIfExpired() {
 
 async function doRefresh() {
   try {
-    const result = await fetchAgmarknet({ apiKey: process.env.DATA_GOV_IN_API_KEY });
+    const demo = demoMode();
+    if (demo !== cache.demo) cache.quotes.clear(); // key added or removed: never mix example prices with real ones
+    cache.demo = demo;
+    const result = cache.demo
+      ? { records: demoAgmarknetRecords(indiaToday()), sourceUpdatedAt: null }
+      : await fetchAgmarknet({ apiKey: process.env.DATA_GOV_IN_API_KEY });
     const { quotes, stats } = normalizeRecords(result.records);
     for (const q of quotes) cache.quotes.set(quoteKey(q), q);
     cache.lastSuccess = new Date().toISOString();
@@ -91,6 +102,7 @@ export async function GET(request: Request) {
     lastSuccessfulFetch: cache.lastSuccess,
     sourceUpdatedAt: cache.sourceUpdatedAt,
     source: AGMARKNET_SOURCE,
+    ...(cache.demo ? { demo: true } : {}),
   };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }

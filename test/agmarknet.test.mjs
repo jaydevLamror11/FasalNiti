@@ -270,3 +270,30 @@ test("India date is used for 'today'", () => {
   assert.equal(indiaToday(new Date("2026-11-11T19:00:00Z")), "2026-11-12"); // 00:30 IST
   assert.equal(indiaToday(new Date("2026-11-12T10:00:00Z")), "2026-11-12");
 });
+
+test("summarize: each row carries its lot's previous report (for the up/down chip)", () => {
+  const { quotes } = normalizeRecords([
+    rec({ arrival_date: "10/11/2026", min_price: 2500, max_price: 2500, modal_price: 2500 }),
+    rec(), // newest Rewa report (2610), arrives between the older two
+    rec({ arrival_date: "08/11/2026", min_price: 2450, max_price: 2450, modal_price: 2450 }),
+    rec({ market: "Sidhi APMC", district: "Sidhi", min_price: 2460, max_price: 2465, modal_price: 2465 }),
+  ]);
+  const byMarket = Object.fromEntries(summarize(quotes, { commodity: "wheat" }).rows.map((r) => [r.market, r]));
+  assert.equal(byMarket["Rewa APMC"].modalPrice, 2610);
+  assert.equal(byMarket["Rewa APMC"].prevModalPrice, 2500); // the report just before, not the oldest
+  assert.equal(byMarket["Rewa APMC"].prevDate, "2026-11-10");
+  assert.equal(byMarket["Sidhi APMC"].prevModalPrice, null); // one report only: no change shown
+});
+
+test("demo prices use the exact AGMARKNET record shape and all pass validation", async () => {
+  const { demoAgmarknetRecords } = await import("../src/lib/agmarknetDemo.ts");
+  const raws = demoAgmarknetRecords("2026-11-12");
+  const { quotes, stats } = normalizeRecords(raws);
+  assert.ok(raws.length > 100);
+  assert.equal(quotes.length, raws.length);
+  assert.ok(Object.values(stats.rejected).every((n) => n === 0));
+  assert.equal(new Set(quotes.map((q) => q.arrivalDate)).size, 7);
+  for (const crop of ["wheat", "paddy", "mustard", "cotton", "agm:Onion", "agm:Potato", "agm:Tomato"]) {
+    assert.ok(summarize(quotes, { commodity: crop }).rows.length > 0, crop);
+  }
+});

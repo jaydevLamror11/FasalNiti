@@ -27,11 +27,12 @@ import TalkDialog from "@/components/TalkDialog";
 import { useLanguage } from "@/context/LanguageContext";
 import { useCommodityLabel } from "@/lib/commodity";
 import { formatRupees, type TranslationKey } from "@/lib/i18n";
-import { formatFetchTime, formatReportDate, loadMandiPrices, useMandiPrices } from "@/lib/mandiApi";
+import { useAreaPrices } from "@/lib/areaPrices";
+import { formatFetchTime, formatReportDate } from "@/lib/mandiApi";
+import { placeStore } from "@/lib/placeStore";
 import { VEHICLES, evaluateMandis, holdSignal, pickMandis, verdict, type MandiResult, type Vehicle } from "@/lib/mandiCompare";
 import { saleStore, toNumber, useSale } from "@/lib/saleStore";
 
-const PLACE_KEY = "fasalniti_place";
 const BAG_QTL = 0.5; // one bori = 50 kg
 const press = "transition-transform active:translate-y-0.5 shadow-[0_3px_0_rgba(28,25,23,0.18)] active:shadow-none";
 const tap = "min-h-[52px] min-w-[52px]";
@@ -160,50 +161,9 @@ export default function DashboardPage() {
   // Close the conversation if this page is hidden by navigation (Next.js keeps pages mounted).
   useEffect(() => () => setTalking(false), []);
 
-  // ---- Place (remembered on this phone) ----
-  const [place, setPlaceState] = useState({ state: "", district: "" });
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PLACE_KEY) ?? "null") as { state?: unknown; district?: unknown } | null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after hydration
-      if (saved && typeof saved.state === "string") setPlaceState({ state: saved.state, district: typeof saved.district === "string" ? saved.district : "" });
-    } catch {
-      // storage unavailable or corrupted: start fresh
-    }
-  }, []);
-  const setPlace = (p: { state: string; district: string }) => {
-    setPlaceState(p);
-    try {
-      localStorage.setItem(PLACE_KEY, JSON.stringify(p));
-    } catch {
-      // storage unavailable
-    }
-  };
-
-  // ---- Official prices: all-India first (to know which states report), then the farmer's state ----
-  const all = useMandiPrices({ commodity: sale.crop });
-  const allSummary = all.status === "ok" ? all.data.summary : null;
-  const states = allSummary?.options.states ?? [];
-  const busiestState = useMemo(() => {
-    const counts = new Map<string, number>();
-    allSummary?.rows.forEach((r) => counts.set(r.state, (counts.get(r.state) ?? 0) + 1));
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-  }, [allSummary]);
-  const state = states.includes(place.state) ? place.state : states.includes("Haryana") ? "Haryana" : busiestState;
-  const entry = useMandiPrices({ commodity: sale.crop, state: state || undefined });
-  const data = entry.status === "ok" ? entry.data : null;
-  const summary = data?.summary ?? null;
-  const rows = useMemo(() => summary?.rows ?? [], [summary]);
-  const districts = summary?.options.districts ?? [];
-  const district = districts.includes(place.district) ? place.district : "";
-  const trend = summary?.trend ?? []; // older servers don't send a trend yet
-  const loading = entry.status === "loading" || all.status === "loading";
-  const offline = entry.status === "error" || (data?.status === "unavailable" && data.reason !== "no_data");
-  const empty = !loading && !offline && rows.length === 0;
-  const retry = () => {
-    void loadMandiPrices({ commodity: sale.crop }, true);
-    if (state) void loadMandiPrices({ commodity: sale.crop, state }, true);
-  };
+  // ---- Official prices for the farmer's area (shared with the top bar and the home board) ----
+  const { states, state, districts, district, data, summary, rows, trend, loading, offline, empty, retry } = useAreaPrices(sale.crop);
+  const setPlace = (p: { state: string; district: string }) => placeStore.set(p);
 
   // ---- The farmer's lot and costs ----
   const qty = toNumber(sale.quantityInput);
@@ -287,7 +247,7 @@ export default function DashboardPage() {
           </a>
         </div>
         <div className="order-1 h-56 sm:h-72 lg:order-2 lg:h-80">
-          <HeroField color={CROP_COLOR[sale.crop] ?? CROP_COLOR.wheat} density={80 + qty * 8} />
+          <HeroField color={CROP_COLOR[sale.crop] ?? CROP_COLOR.wheat} density={600 + qty * 30} />
         </div>
       </section>
 
