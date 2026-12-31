@@ -162,7 +162,7 @@ export default function DashboardPage() {
   useEffect(() => () => setTalking(false), []);
 
   // ---- Official prices for the farmer's area (shared with the top bar and the home board) ----
-  const { states, state, districts, district, data, summary, rows, trend, loading, offline, empty, retry } = useAreaPrices(sale.crop);
+  const { states, state, districts, district, data, summary, rows, trend, loading, offline, notConfigured, empty, retry } = useAreaPrices(sale.crop);
   const setPlace = (p: { state: string; district: string }) => placeStore.set(p);
 
   // ---- The farmer's lot and costs ----
@@ -308,11 +308,13 @@ export default function DashboardPage() {
         ) : offline ? (
           <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex items-center gap-3 font-semibold text-ink">
-              <WifiOff className="h-6 w-6 shrink-0 text-loss" aria-hidden /> {t("dash.offline")}
+              <WifiOff className="h-6 w-6 shrink-0 text-loss" aria-hidden /> {t(notConfigured ? "mandi.notConfigured" : "dash.offline")}
             </p>
-            <button type="button" onClick={retry} className={`${tap} ${press} inline-flex items-center gap-2 rounded-xl bg-brand px-5 font-bold text-on-brand`}>
-              <RefreshCw className="h-5 w-5" aria-hidden /> {t("dash.retry")}
-            </button>
+            {!notConfigured && (
+              <button type="button" onClick={retry} className={`${tap} ${press} inline-flex items-center gap-2 rounded-xl bg-brand px-5 font-bold text-on-brand`}>
+                <RefreshCw className="h-5 w-5" aria-hidden /> {t("dash.retry")}
+              </button>
+            )}
           </div>
         ) : empty ? (
           <p className="rounded-2xl border border-dashed border-line bg-surface p-5 text-ink-soft">{t("dash.empty", { place: state || "India", crop: cropLabel })}</p>
@@ -428,7 +430,7 @@ export default function DashboardPage() {
               </div>
             ) : results.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-line p-4 text-ink-soft">
-                {offline ? t("dash.offline") : t("dash.empty", { place: state || "India", crop: cropLabel })}
+                {notConfigured ? t("mandi.notConfigured") : offline ? t("dash.offline") : t("dash.empty", { place: state || "India", crop: cropLabel })}
               </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">

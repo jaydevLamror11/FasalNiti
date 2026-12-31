@@ -185,15 +185,17 @@ function RateBoard() {
       ) : area.offline ? (
         <div role="alert" className="mx-4 mb-5 flex flex-col items-start gap-3 rounded-2xl bg-[#ffffff]/10 p-4 sm:mx-6">
           <p className="flex items-center gap-3 font-semibold">
-            <WifiOff className="h-6 w-6 shrink-0" aria-hidden /> {t("dash.offline")}
+            <WifiOff className="h-6 w-6 shrink-0" aria-hidden /> {t(area.notConfigured ? "mandi.notConfigured" : "dash.offline")}
           </p>
-          <button
-            type="button"
-            onClick={area.retry}
-            className="press-wheat flex min-h-[3.25rem] items-center gap-2 rounded-xl bg-wheat px-5 font-bold text-[#1c1917]"
-          >
-            <RefreshCw className="h-5 w-5" aria-hidden /> {t("dash.retry")}
-          </button>
+          {!area.notConfigured && (
+            <button
+              type="button"
+              onClick={area.retry}
+              className="press-wheat flex min-h-[3.25rem] items-center gap-2 rounded-xl bg-wheat px-5 font-bold text-[#1c1917]"
+            >
+              <RefreshCw className="h-5 w-5" aria-hidden /> {t("dash.retry")}
+            </button>
+          )}
         </div>
       ) : area.empty ? (
         <p className="mx-4 mb-5 rounded-2xl bg-[#ffffff]/10 p-4 sm:mx-6">{t("dash.empty", { place: area.state || "India", crop: labelOf(sale.crop) })}</p>
