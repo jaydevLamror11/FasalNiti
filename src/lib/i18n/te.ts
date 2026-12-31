@@ -481,7 +481,7 @@ export const te: Dictionary = {
   // Crop picker (every crop in the government data)
   "picker.common": "ముఖ్య పంటలు",
   "picker.search": "ఏ పంటనైనా వెతకండి",
-  "picker.placeholder": "ఏ పంటనైనా వెతకండి, ఉదా. ఉల్లిపాయ, టమాటా, సోయాబీన్",
+  "picker.placeholder": "ఏ పంటనైనా వెతకండి",
   "picker.noMatch": "తాజా ప్రభుత్వ సమాచారంలో ఈ పేరుతో ఏ పంటా లేదు.",
   "picker.total": "తాజా ప్రభుత్వ సమాచారంలో {count} పంటలకు మార్కెట్ యార్డు ధరలు ఉన్నాయి. మీ పంటను వెతకండి.",
   "hold.enterPrices": "పోల్చడానికి ఈరోజు ధర, తర్వాత ఆశించే ధర రెండూ వేయండి.",

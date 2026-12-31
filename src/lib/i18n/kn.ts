@@ -481,7 +481,7 @@ export const kn: Dictionary = {
   // Crop picker (every crop in the government data)
   "picker.common": "ಮುಖ್ಯ ಬೆಳೆಗಳು",
   "picker.search": "ಯಾವುದೇ ಬೆಳೆ ಹುಡುಕಿ",
-  "picker.placeholder": "ಯಾವುದೇ ಬೆಳೆ ಹುಡುಕಿ, ಉದಾ. ಈರುಳ್ಳಿ, ಟೊಮೆಟೊ, ಸೋಯಾಬೀನ್",
+  "picker.placeholder": "ಯಾವುದೇ ಬೆಳೆ ಹುಡುಕಿ",
   "picker.noMatch": "ಇತ್ತೀಚಿನ ಸರ್ಕಾರಿ ಮಾಹಿತಿಯಲ್ಲಿ ಈ ಹೆಸರಿನ ಯಾವುದೇ ಬೆಳೆ ಇಲ್ಲ.",
   "picker.total": "ಇತ್ತೀಚಿನ ಸರ್ಕಾರಿ ಮಾಹಿತಿಯಲ್ಲಿ {count} ಬೆಳೆಗಳಿಗೆ ಮಾರುಕಟ್ಟೆ ಬೆಲೆ ಇದೆ. ನಿಮ್ಮ ಬೆಳೆಯನ್ನು ಹುಡುಕಿ.",
   "hold.enterPrices": "ಹೋಲಿಸಲು ಇಂದಿನ ಬೆಲೆ ಮತ್ತು ನಂತರ ನಿರೀಕ್ಷಿಸುವ ಬೆಲೆ ಎರಡನ್ನೂ ಹಾಕಿ.",

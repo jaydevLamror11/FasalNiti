@@ -481,7 +481,7 @@ export const hi: Dictionary = {
   // Crop picker (every crop in the government data)
   "picker.common": "मुख्य फसलें",
   "picker.search": "कोई भी फसल खोजें",
-  "picker.placeholder": "कोई भी फसल खोजें, जैसे प्याज, टमाटर, सोयाबीन",
+  "picker.placeholder": "कोई भी फसल खोजें",
   "picker.noMatch": "सरकार के सबसे ताज़ा आंकड़ों में इस नाम की कोई फसल नहीं है।",
   "picker.total": "सरकार के सबसे ताज़ा आंकड़ों में {count} फसलों के मंडी भाव हैं। अपनी फसल खोजिए।",
   "hold.enterPrices": "तुलना के लिए आज का भाव और बाद में जितने भाव की उम्मीद है, दोनों भरिए।",
