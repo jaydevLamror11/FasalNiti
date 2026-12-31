@@ -481,7 +481,7 @@ export const pa: Dictionary = {
   // Crop picker (every crop in the government data)
   "picker.common": "ਮੁੱਖ ਫ਼ਸਲਾਂ",
   "picker.search": "ਕੋਈ ਵੀ ਫ਼ਸਲ ਲੱਭੋ",
-  "picker.placeholder": "ਕੋਈ ਵੀ ਫ਼ਸਲ ਲੱਭੋ, ਜਿਵੇਂ ਪਿਆਜ਼, ਟਮਾਟਰ, ਸੋਇਆਬੀਨ",
+  "picker.placeholder": "ਕੋਈ ਵੀ ਫ਼ਸਲ ਲੱਭੋ",
   "picker.noMatch": "ਸਰਕਾਰ ਦੇ ਸਭ ਤੋਂ ਤਾਜ਼ਾ ਅੰਕੜਿਆਂ ਵਿੱਚ ਇਸ ਨਾਂ ਦੀ ਕੋਈ ਫ਼ਸਲ ਨਹੀਂ ਹੈ।",
   "picker.total": "ਸਰਕਾਰ ਦੇ ਸਭ ਤੋਂ ਤਾਜ਼ਾ ਅੰਕੜਿਆਂ ਵਿੱਚ {count} ਫ਼ਸਲਾਂ ਦੇ ਮੰਡੀ ਭਾਅ ਹਨ। ਆਪਣੀ ਫ਼ਸਲ ਲੱਭੋ।",
   "hold.enterPrices": "ਤੁਲਨਾ ਕਰਨ ਲਈ ਅੱਜ ਦਾ ਭਾਅ ਅਤੇ ਬਾਅਦ ਵਿੱਚ ਜਿੰਨੇ ਭਾਅ ਦੀ ਉਮੀਦ ਹੈ, ਦੋਵੇਂ ਭਰੋ।",

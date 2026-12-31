@@ -481,7 +481,7 @@ export const mr: Dictionary = {
   // Crop picker (every crop in the government data)
   "picker.common": "मुख्य पिके",
   "picker.search": "कोणतेही पीक शोधा",
-  "picker.placeholder": "कोणतेही पीक शोधा, उदा. कांदा, टोमॅटो, सोयाबीन",
+  "picker.placeholder": "कोणतेही पीक शोधा",
   "picker.noMatch": "सरकारच्या सर्वात ताज्या माहितीत या नावाचे कोणतेही पीक नाही.",
   "picker.total": "सरकारच्या सर्वात ताज्या माहितीत {count} पिकांचे मंडी भाव आहेत. तुमचे पीक शोधा.",
   "hold.enterPrices": "तुलना करण्यासाठी आजचा भाव आणि नंतर अपेक्षित भाव दोन्ही भरा.",

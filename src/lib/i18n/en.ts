@@ -484,7 +484,7 @@ export const en = {
   // Crop picker (every crop in the government data)
   "picker.common": "Common crops",
   "picker.search": "Search any crop",
-  "picker.placeholder": "Search any crop, e.g. onion, tomato, soyabean",
+  "picker.placeholder": "Search any crop",
   "picker.noMatch": "No crop with this name in the latest government data.",
   "picker.total": "{count} crops have mandi prices in the latest government data. Search to find yours.",
   "hold.enterPrices": "Enter today's price and the price you expect later to compare.",

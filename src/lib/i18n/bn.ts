@@ -481,7 +481,7 @@ export const bn: Dictionary = {
   // Crop picker (every crop in the government data)
   "picker.common": "প্রধান ফসল",
   "picker.search": "যেকোনো ফসল খুঁজুন",
-  "picker.placeholder": "যেকোনো ফসল খুঁজুন, যেমন পেঁয়াজ, টমেটো, সয়াবিন",
+  "picker.placeholder": "যেকোনো ফসল খুঁজুন",
   "picker.noMatch": "সরকারের সবচেয়ে নতুন তথ্যে এই নামে কোনো ফসল নেই।",
   "picker.total": "সরকারের সবচেয়ে নতুন তথ্যে {count}টি ফসলের মান্ডির দর আছে। আপনার ফসলটি খুঁজে নিন।",
   "hold.enterPrices": "তুলনা করতে আজকের দর আর পরে যে দর আশা করছেন, দুটোই লিখুন।",
