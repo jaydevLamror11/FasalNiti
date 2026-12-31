@@ -476,7 +476,7 @@ export default function DashboardPage() {
                         <span className="inline-flex items-center gap-1.5">
                           <Truck className="h-4 w-4 text-loss" aria-hidden /> {t("dash.transportCost")} · {t("dash.trips", { n: r.trips })}
                         </span>
-                        <b className="font-display tabular-nums text-loss">−{formatRupees(r.calc.itemizedCosts.freight)}</b>
+                        <b className="whitespace-nowrap font-display tabular-nums text-loss">−{formatRupees(r.calc.itemizedCosts.freight)}</b>
                       </p>
                     </div>
                   );
