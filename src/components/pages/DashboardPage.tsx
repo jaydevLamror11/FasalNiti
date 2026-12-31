@@ -135,16 +135,16 @@ function TrendChart({ points }: { points: { date: string; modalPrice: number }[]
         </linearGradient>
       </defs>
       {points.length > 1 && <path d={`${line} L${x(points.length - 1)} ${H - 8} L${x(0)} ${H - 8}Z`} fill="url(#trendFill)" />}
-      <path d={line} fill="none" stroke="#1f5e3b" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={line} fill="none" className="stroke-leaf" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
       {points.map((p, i) => (
         <g key={p.date}>
-          <circle cx={x(i)} cy={y(p.modalPrice)} r="5" fill="#fff" stroke="#1f5e3b" strokeWidth="2.5" />
+          <circle cx={x(i)} cy={y(p.modalPrice)} r="5" className="fill-surface stroke-leaf" strokeWidth="2.5" />
           {(i === 0 || i === points.length - 1 || p.modalPrice === hi || p.modalPrice === lo) && (
-            <text x={x(i)} y={y(p.modalPrice) - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#1c1917" className="font-display">
+            <text x={x(i)} y={y(p.modalPrice) - 10} textAnchor="middle" fontSize="12" fontWeight="700" className="fill-ink font-display">
               {formatRupees(p.modalPrice)}
             </text>
           )}
-          <text x={x(i)} y={H - 2} textAnchor="middle" fontSize="11" fill="#57534e">
+          <text x={x(i)} y={H - 2} textAnchor="middle" fontSize="11" className="fill-ink-soft">
             {short(p.date)}
           </text>
         </g>
