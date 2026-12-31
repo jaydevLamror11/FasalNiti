@@ -328,28 +328,26 @@ export default function DashboardPage() {
               const down = r.modalPrice < ref;
               return (
                 <li key={`${r.market}|${r.variety}|${r.grade}|${r.arrivalDate}`} className="min-w-[230px] snap-start rounded-2xl border border-line bg-surface p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="line-clamp-1 font-bold text-ink">{r.market}</p>
-                      <p className="line-clamp-1 text-sm text-ink-soft">
-                        {r.district} · {r.variety}
-                      </p>
-                    </div>
-                    {(up || down) && (
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-xs font-bold ${up ? "bg-leaf-soft text-profit" : "bg-[#fbe7dc] text-loss"}`}
-                        title={t(up ? "dash.aboveAvg" : "dash.belowAvg")}
-                      >
-                        {up ? <ArrowUp className="h-3.5 w-3.5" aria-hidden /> : <ArrowDown className="h-3.5 w-3.5" aria-hidden />}
-                        <span className="sr-only">{t(up ? "dash.aboveAvg" : "dash.belowAvg")}</span>
-                        {formatRupees(Math.abs(r.modalPrice - ref))}
-                      </span>
-                    )}
-                  </div>
+                  <p className="line-clamp-1 font-bold text-ink">{r.market}</p>
+                  <p className="line-clamp-1 text-sm text-ink-soft">
+                    {r.district} · {r.variety}
+                  </p>
                   <p className="mt-2 font-display text-3xl font-bold tabular-nums text-ink">{formatRupees(r.modalPrice)}</p>
                   <p className="text-sm text-ink-soft">
                     {t("dash.modal")} · {t("dash.perQtl")}
                   </p>
+                  {/* Compared with today's typical price across the listed mandis — Home's badge is vs yesterday, so say which. */}
+                  {(up || down) && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-soft">
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-bold ${up ? "bg-leaf-soft text-profit" : "bg-[#fbe7dc] text-loss"}`}
+                      >
+                        {up ? <ArrowUp className="h-3.5 w-3.5" aria-hidden /> : <ArrowDown className="h-3.5 w-3.5" aria-hidden />}
+                        {formatRupees(Math.abs(r.modalPrice - ref))}
+                      </span>
+                      {t(up ? "dash.aboveAvg" : "dash.belowAvg")}
+                    </p>
+                  )}
                   <div className="mt-2 flex justify-between gap-2 text-sm">
                     <span className="text-ink-soft">
                       {t("dash.min")} <b className="font-display tabular-nums text-ink">{formatRupees(r.minPrice)}</b>
