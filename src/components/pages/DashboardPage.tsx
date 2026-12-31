@@ -114,7 +114,7 @@ function Slider(props: {
 }
 
 function Skeleton({ className }: { className: string }) {
-  return <div className={`animate-pulse rounded-2xl bg-[linear-gradient(90deg,var(--surface-alt),#efe6d2,var(--surface-alt))] ${className}`} />;
+  return <div className={`animate-pulse rounded-2xl bg-[linear-gradient(90deg,var(--surface-alt),var(--line),var(--surface-alt))] ${className}`} />;
 }
 
 /** 7-day modal price line (state median per report date). */
@@ -536,7 +536,7 @@ export default function DashboardPage() {
 
         {/* Result */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          {selected ? <ResultPanel r={selected} growCost={growCost} /> : <Skeleton className="h-96" />}
+          {selected ? <ResultPanel r={selected} growCost={growCost} /> : loading ? <Skeleton className="h-96" /> : null}
           {v && (
             <p role="status" className="mt-4 flex gap-3 rounded-2xl bg-gold-soft p-4 font-semibold text-ink ring-1 ring-wheat/50">
               <Trophy className="mt-0.5 h-6 w-6 shrink-0 text-wheat" aria-hidden />
@@ -576,7 +576,7 @@ export default function DashboardPage() {
               </div>
             </div>
           ) : (
-            <p className="text-ink-soft">{t("dash.trendFew")}</p>
+            trend.length > 0 && <p className="text-ink-soft">{t("dash.trendFew")}</p>
           )}
           <div>
             <p className="mb-2 text-sm font-semibold text-ink">{t("dash.holdCost")}</p>
