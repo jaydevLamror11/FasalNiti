@@ -17,10 +17,12 @@ export default function AboutPage() {
   const { t } = useLanguage();
   return (
     <Container className="max-w-4xl space-y-12">
-      <PageHeader title={t("about.title")} />
-      <div className="space-y-4 text-lg text-ink">
-        <p>{t("about.p1")}</p>
-        <p>{t("about.p2")}</p>
+      <div className="space-y-4">
+        <PageHeader title={t("about.title")} />
+        <div className="space-y-4 text-lg text-ink">
+          <p>{t("about.p1")}</p>
+          <p>{t("about.p2")}</p>
+        </div>
       </div>
 
       <div className="rounded-3xl bg-brand p-6 text-on-brand sm:p-8">
