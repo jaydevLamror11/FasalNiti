@@ -573,6 +573,27 @@ export const en = {
   "dash.retry": "Try again",
   "dash.empty": "No mandi in {place} reported {crop} in the last two weeks. Try another state or crop.",
   "dash.source": "Source: AGMARKNET, Govt. of India · latest report {date}",
+
+  // App shell & redesigned home
+  "tab.calc": "Calculate",
+  "tab.voice": "Voice",
+  "tab.more": "More",
+  "more.app": "About the app",
+  "place.choose": "Choose area",
+  "place.title": "Your area",
+  "place.sub": "Mandi rates and distances are shown for this area.",
+  "place.done": "Done",
+  "nav.skip": "Skip to content",
+  "home.pickCrop": "Which crop are you selling?",
+  "home.moreCrops": "More crops",
+  "home.change": "Change",
+  "home.seeAll": "See all prices",
+  "home.vsPrev": "Change since {date}",
+  "home.up": "up",
+  "home.down": "down",
+  "home.sellDirect": "Sell directly to a verified buyer",
+  "home.sellDirectSub": "Mills, processors and exporters — compare them by money in hand.",
+  "dash.demoPrices": "Example prices (demo) — not today's real rates",
 } as const;
 
 export type TranslationKey = keyof typeof en;

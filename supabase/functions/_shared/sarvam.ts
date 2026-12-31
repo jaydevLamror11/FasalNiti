@@ -211,12 +211,52 @@ export async function chat(system: string, turns: ChatTurn[], o: SarvamOptions):
   return cleanForSpeech(content);
 }
 
-/**
- * Quantity in quintals stated in words or digits, in any language ("ਵੀਹ ਕੁਇੰਟਲ" → 20,
- * "साढ़े बारह" → 12.5). Speech recognition often writes numbers as words.
- * Measured 12 Nov 2026: 10/10 correct across all 8 languages, ~0.23 s. Returns null if none.
- */
-export async function extractQuantity(text: string, o: SarvamOptions): Promise<number | null> {
+/** What the farmer said in one sentence, beyond the crop (which the app detects itself). */
+export interface Understood {
+  /** Quantity in quintals, said in digits or words ("ਵੀਹ ਕੁਇੰਟਲ" → 20, "साढ़े बारह" → 12.5). */
+  quantity: number | null;
+  /** Where the farmer lives or farms, if they said so ("मैं करनाल से हूँ"). */
+  home: { state: string; district: string | null } | null;
+  /** A place whose rate they asked about in this sentence ("पंजाब में क्या भाव है?"). */
+  asked: { state: string | null; district: string | null; market: string | null } | null;
+}
+
+const UNDERSTAND_PROMPT = [
+  "Read one sentence said by an Indian farmer (any Indian language or English, any script).",
+  'Reply with ONLY a JSON object: {"quantity": number|null, "home": {"state": string, "district": string|null}|null, "asked": {"state": string|null, "district": string|null, "market": string|null}|null}.',
+  '- quantity: the crop quantity in QUINTALS, words converted to digits ("साढ़े बारह" → 12.5, tonnes × 10); null if none is stated.',
+  "- home: only if the farmer says where they live or farm.",
+  "- asked: only if they ask about the rate in a specific place.",
+  '- Write places in English the way India\'s government lists them (e.g. "Haryana", "Karnal", "NCT of Delhi", "Ludhiana"); null for unknown parts.',
+  "No other text.",
+].join("\n");
+
+/** Parse the model's JSON defensively: anything malformed becomes "nothing understood". */
+export function parseUnderstood(raw: string): Understood {
+  const none: Understood = { quantity: null, home: null, asked: null };
+  const json = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return none;
+  let v: Record<string, unknown>;
+  try {
+    v = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return none;
+  }
+  const str = (x: unknown) => (typeof x === "string" && x.trim() && x.trim().length <= 60 && x.trim() !== "null" ? x.trim() : null);
+  const obj = (x: unknown) => (x && typeof x === "object" ? (x as Record<string, unknown>) : null);
+  const q = Number(v.quantity);
+  const home = obj(v.home);
+  const asked = obj(v.asked);
+  const askedPlace = asked ? { state: str(asked.state), district: str(asked.district), market: str(asked.market) } : null;
+  return {
+    quantity: v.quantity !== null && Number.isFinite(q) && q > 0 && q <= 100000 ? q : null,
+    home: home && str(home.state) ? { state: str(home.state)!, district: str(home.district) } : null,
+    asked: askedPlace && (askedPlace.state || askedPlace.district || askedPlace.market) ? askedPlace : null,
+  };
+}
+
+/** One quick call per question (temperature 0) so the app can update the quantity and the farmer's area. */
+export async function understand(text: string, o: SarvamOptions): Promise<Understood> {
   const body = (await call(
     "/v2/chat/completions",
     {
@@ -225,11 +265,7 @@ export async function extractQuantity(text: string, o: SarvamOptions): Promise<n
       body: JSON.stringify({
         model: CHAT_MODEL,
         messages: [
-          {
-            role: "system",
-            content:
-              "Extract the crop QUANTITY IN QUINTALS stated by an Indian farmer (any language, digits or words). Reply with ONLY the number using Western digits (e.g. 20 or 12.5), or ONLY the word none if no quantity is stated. No other text.",
-          },
+          { role: "system", content: UNDERSTAND_PROMPT },
           { role: "user", content: text },
         ],
         max_tokens: 400,
@@ -238,11 +274,51 @@ export async function extractQuantity(text: string, o: SarvamOptions): Promise<n
     },
     o
   )) as { choices?: { message?: { content?: unknown } }[] };
-  const out = String(body.choices?.[0]?.message?.content ?? "").trim();
-  if (!/^\d+(\.\d+)?$/.test(out)) return null;
-  const n = Number(out);
-  return n > 0 && n <= 100000 ? n : null;
+  return parseUnderstood(String(body.choices?.[0]?.message?.content ?? ""));
 }
+
+// ---------------------------------------------------------------------------
+// Grounding check: every figure the assistant says must come from the facts
+// ---------------------------------------------------------------------------
+
+const INDIC_DIGIT = /[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/g;
+
+/** Every number in a text, in any Indian digit system, grouping commas removed ("₹2,45,000" → 245000, "२४५०" → 2450). */
+export function numbersIn(text: string): number[] {
+  // Each script's zero sits at …66 or …E6, so (code − 0x66) & 0xF is the digit's value.
+  const ascii = text.replace(INDIC_DIGIT, (d) => String((d.charCodeAt(0) - 0x66) & 0xf));
+  return (ascii.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, ""))).filter(Number.isFinite);
+}
+
+/** Figures above 100 in a reply that appear neither in the facts nor in the conversation — i.e. invented. */
+export function ungroundedNumbers(reply: string, facts: AssistantFacts, turns: ChatTurn[]): number[] {
+  const known = new Set([...numbersIn(JSON.stringify(facts)), ...turns.flatMap((t) => numbersIn(t.content))]);
+  return [...new Set(numbersIn(reply))].filter((n) => n > 100 && !known.has(n));
+}
+
+/** The text without the sentences that contain any of these figures. */
+export function dropSentencesWith(text: string, bad: number[]): string {
+  const parts = text.match(/[^.!?।\n]+[.!?।]?\s*/g) ?? [text];
+  return parts
+    .filter((s) => !numbersIn(s).some((n) => bad.includes(n)))
+    .join("")
+    .trim();
+}
+
+/** Said when the only answer the AI could give used figures it does not have. */
+export const NO_FIGURE: Record<VoiceLanguage, string> = {
+  en: "Sorry, I don't have that exact figure right now. All official rates are on the Prices page.",
+  hi: "माफ़ कीजिए, यह सही आंकड़ा अभी मेरे पास नहीं है। सारे सरकारी भाव 'भाव' पेज पर हैं।",
+  pa: "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਸਹੀ ਅੰਕੜਾ ਹੁਣ ਮੇਰੇ ਕੋਲ ਨਹੀਂ ਹੈ। ਸਾਰੇ ਸਰਕਾਰੀ ਭਾਅ 'ਭਾਅ' ਪੰਨੇ 'ਤੇ ਹਨ।",
+  bn: "দুঃখিত, এই সঠিক হিসাবটা এখন আমার কাছে নেই। সব সরকারি দর 'দর' পাতায় আছে।",
+  mr: "माफ करा, हा नेमका आकडा आत्ता माझ्याकडे नाही. सर्व सरकारी भाव 'भाव' पानावर आहेत.",
+  ta: "மன்னிக்கவும், அந்தச் சரியான எண் இப்போது என்னிடம் இல்லை. எல்லா அரசு விலைகளும் 'விலைகள்' பக்கத்தில் உள்ளன.",
+  te: "క్షమించండి, ఆ ఖచ్చితమైన సంఖ్య ఇప్పుడు నా దగ్గర లేదు. అన్ని ప్రభుత్వ ధరలు 'ధరలు' పేజీలో ఉన్నాయి.",
+  kn: "ಕ್ಷಮಿಸಿ, ಆ ನಿಖರ ಅಂಕಿ ಈಗ ನನ್ನ ಬಳಿ ಇಲ್ಲ. ಎಲ್ಲಾ ಸರ್ಕಾರಿ ದರಗಳು 'ಬೆಲೆಗಳು' ಪುಟದಲ್ಲಿವೆ.",
+  gu: "માફ કરશો, એ ચોક્કસ આંકડો અત્યારે મારી પાસે નથી. બધા સરકારી ભાવ 'ભાવ' પાનાં પર છે.",
+  ml: "ക്ഷമിക്കണം, ആ കൃത്യമായ കണക്ക് ഇപ്പോൾ എന്റെ കൈയിലില്ല. എല്ലാ സർക്കാർ വിലകളും 'വിലകൾ' പേജിലുണ്ട്.",
+  or: "ଦୁଃଖିତ, ସେହି ଠିକ୍ ସଂଖ୍ୟା ଏବେ ମୋ ପାଖରେ ନାହିଁ। ସବୁ ସରକାରୀ ଦର 'ଦର' ପୃଷ୍ଠାରେ ଅଛି।",
+};
 
 /**
  * Repair words where the AI switched script mid-word (e.g. Hindi "सोनipat"), which the voice
@@ -267,6 +343,9 @@ export function factNames(facts: AssistantFacts): string[] {
     ...(facts.buyers ?? []).map((b) => b.name),
     facts.best?.name ?? "",
     ...(facts.mandi?.top ?? []).flatMap((m) => [m.market, m.district, m.state]),
+    facts.mandi?.area?.state ?? "",
+    ...[...(facts.mandi?.area?.mandis ?? []), ...(facts.mandi?.asked?.mandis ?? [])].flatMap((m) => [m.market, m.district]),
+    ...(facts.mandi?.byState ?? []).flatMap((s) => [s.state, s.bestMandi]),
   ].filter(Boolean);
 }
 
@@ -331,7 +410,7 @@ async function ttsOnce(text: string, language: VoiceLanguage, model: string, spe
         language_code: SARVAM_LANGUAGE_CODE[language],
         model,
         ...(speaker ? { speaker } : {}),
-        pace: 1,
+        pace: 0.9, // Sarvam's guidance for rural listeners: a touch slower than default
         speech_sample_rate: 22050,
         output_audio_codec: "mp3",
       }),
@@ -370,6 +449,21 @@ export async function speak(text: string, language: VoiceLanguage, o: SarvamOpti
 // The assistant's instructions
 // ---------------------------------------------------------------------------
 
+/** One mandi's latest official report (₹ per quintal). */
+export interface MandiRow {
+  market: string;
+  district: string;
+  /** Set when it isn't "Other": one mandi can report several varieties at different prices. */
+  variety?: string;
+  modal: number;
+  min: number;
+  max: number;
+  date: string;
+  /** Modal price change since this mandi's previous report, and that report's date. */
+  changeSincePrevious?: number;
+  previousDate?: string;
+}
+
 /** Facts the app gives the assistant for this question (all from FasalNiti's own data). */
 export interface AssistantFacts {
   crop?: string;
@@ -380,10 +474,33 @@ export interface AssistantFacts {
   best?: { name: string; moneyInHand: number; moreThanNext: number | null } | null;
   /** Official AGMARKNET mandi prices (reference only). */
   mandi?: {
+    /** All-India median of the latest report date, and the highest-paying mandis in India. */
     referencePrice: number | null;
     latestDate: string | null;
     top: { market: string; district: string; state: string; modalPrice: number; date: string }[];
+    /** The farmer's own area: their district's mandis first, then the rest of the state. */
+    area?: {
+      state: string;
+      district: string | null;
+      /** False when the farmer never said where they are (the app picked a state that reports this crop). */
+      chosenByFarmer: boolean;
+      median: number | null;
+      latestDate: string | null;
+      mandis: MandiRow[];
+      /** median × quantityQuintals, before any costs. */
+      valueOfQuantityAtMedian: number | null;
+      /** Median modal price per report date, oldest first. */
+      trend: { date: string; modalPrice: number }[];
+      /** Worked out by the app: price change per month (₹/quintal) vs storage cost per month. */
+      holdSignal: { priceChangePerMonth: number; storageCostPerMonth: number; holdingMayPay: boolean } | null;
+    } | null;
+    /** A place the farmer asked about in this question. */
+    asked?: { place: string; mandis: MandiRow[] } | null;
+    /** Every reporting state, highest median first. */
+    byState?: { state: string; median: number; bestMandi: string; bestPrice: number; mandis: number; date: string }[];
   } | null;
+  /** Typical buyer quality limits for this crop (% by weight). */
+  quality?: { moistureMaxPct: number; foreignMatterMaxPct: number; damagedMaxPct: number; brokenMaxPct: number } | null;
   today?: string;
 }
 
@@ -411,7 +528,26 @@ export function systemPrompt(language: VoiceLanguage, facts: AssistantFacts): st
     "- All money figures in the facts are for quantityQuintals quintals. If the farmer mentions a different quantity (in digits or in words), do NOT recalculate: say the figures are for that many quintals and ask them to say or type their quantity as a number.",
     "- If the needed fact is missing, say you don't have that price right now and suggest checking the 'Mandi prices' page or adding the buyer's offer in FasalNiti.",
     "- For crop disease, pesticide doses, loans, legal or health questions, give only general guidance and suggest asking the local Krishi Vigyan Kendra (KVK) or agriculture officer.",
+    "- You have NO weather, MSP, government-scheme or loan-interest data: say so plainly and suggest the IMD Meghdoot app, the local agriculture office / KVK, or their bank.",
+    "- Every rupee figure you say must appear in the facts below or in the farmer's own words — copy it exactly; never round, estimate or add figures yourself.",
     "- If the question is unclear, ask one short question back.",
+    "",
+    "Which facts to use:",
+    "- mandi.area = the farmer's own area (their district's mandis first). Use it for 'my area', 'nearby', 'here', 'today's rate' questions. If area.chosenByFarmer is false, say which state the rates are from and ask where they are.",
+    "- mandi.asked = rates for a place the farmer asked about just now; asked.place names what was found. If they named a mandi or district that is not in asked.place or area, say it has no report today (then offer the nearest rates you do have). If there is no data for a place at all, say so — never borrow another place's rate. mandi.byState = every reporting state (for 'which state/where is the best rate'). mandi.top = the highest rates anywhere in India.",
+    "- changeSincePrevious tells if a mandi's rate went up (+) or down (−) since its previous report; area.trend is the area's median over recent report days.",
+    "- Sell now or store: use only area.holdSignal (price change per month vs storage cost per month), and call it a hint from recent prices, not a promise. If it is missing, say there isn't enough recent price data.",
+    "- area.valueOfQuantityAtMedian is the crop's value at the area's median rate before any costs; money in hand after costs is in 'buyers' / 'best'.",
+    "- Quality: 'quality' holds typical buyer limits (% by weight); the buyer's or warehouse's lab decides the final grade.",
+    "- Always say the report date with a rate; if the latest report is more than 2 days older than 'today', say so.",
+    "",
+    "What the FasalNiti app offers (point the farmer to the right screen when it helps):",
+    "- Home: today's mandi rates for their crop and area.",
+    "- Calculate: compares nearby mandis after transport, hamali (loading labour), storage and aadhat (commission) and shows the money in hand; the best one is marked.",
+    "- Prices: all official rates, a 7-day trend and a sell-now-or-hold hint.",
+    "- Sell: list the crop, check its quality, and compare verified buyers' offers by money in hand.",
+    "- Storage & loans: find storage, compare selling now with storing, and estimate a loan on stored crop.",
+    "- Area: the location button at the top sets their state and district.",
     "",
     "Facts from FasalNiti (JSON):",
     JSON.stringify(facts),

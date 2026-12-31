@@ -1,10 +1,17 @@
 "use client";
 
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { sentencesForSpeech, type AssistantFacts, type ChatTurn, type VoiceLanguage } from "../../supabase/functions/_shared/sarvam.ts";
+import {
+  parseUnderstood,
+  sentencesForSpeech,
+  type AssistantFacts,
+  type ChatTurn,
+  type Understood,
+  type VoiceLanguage,
+} from "../../supabase/functions/_shared/sarvam.ts";
 import { supabase } from "./supabase";
 
-export type { AssistantFacts, ChatTurn, VoiceLanguage };
+export type { AssistantFacts, ChatTurn, Understood, VoiceLanguage };
 
 /**
  * Talks to FasalNiti's voice backend (Sarvam AI: speech-to-text, AI answers, natural voices):
@@ -116,13 +123,13 @@ export async function getAnswer(language: VoiceLanguage, turns: ChatTurn[], fact
   return d.reply;
 }
 
-/** Quantity (quintals) the farmer said, e.g. in words. Null if none or on any failure. */
-export async function extractQuantity(text: string): Promise<number | null> {
+/** Quantity and places the farmer said in one sentence (any language, words or digits). Empty on any failure. */
+export async function understand(text: string): Promise<Understood> {
   try {
-    const d = await post({ type: "quantity", text: text.slice(0, 800) });
-    return typeof d.quantity === "number" && d.quantity > 0 ? d.quantity : null;
+    const d = await post({ type: "understand", text: text.slice(0, 800) });
+    return parseUnderstood(JSON.stringify(d.understood ?? null));
   } catch {
-    return null; // never block the answer on this
+    return { quantity: null, home: null, asked: null }; // never block the answer on this
   }
 }
 

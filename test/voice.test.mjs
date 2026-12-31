@@ -127,8 +127,10 @@ test("handler validates input strictly", async () => {
   assert.equal((await send({ type: "reply", language: "hi", turns: [] })).status, 400); // no question
   assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "assistant", content: "a" }] })).status, 400); // must end with user
   assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "user", content: "a".repeat(801) }] })).status, 400); // too long
-  assert.equal((await send({ type: "reply", language: "hi", turns: Array(17).fill({ role: "user", content: "a" }) })).status, 400); // too many
-  assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "user", content: "a" }], facts: { x: "y".repeat(9000) } })).status, 413);
+  assert.equal((await send({ type: "reply", language: "hi", turns: Array(41).fill({ role: "user", content: "a" }) })).status, 400); // too many
+  assert.equal((await send({ type: "reply", language: "hi", turns: [{ role: "user", content: "a" }], facts: { x: "y".repeat(17000) } })).status, 413);
+  assert.equal((await send({ type: "understand", text: " " })).status, 400);
+  assert.equal((await send({ type: "understand", text: "a".repeat(801) })).status, 400);
   assert.equal((await send({ type: "nope" })).status, 400);
 
   const form = new FormData();
@@ -180,4 +182,51 @@ test("voice-only languages use Sarvam's codes (Odia is od-IN) and the prompt ask
   assert.match(p, /Gujarati \(Gujarati script\)/);
   assert.match(p, /ONE short, natural follow-up question/);
   assert.match(p, /Never ask again for something the farmer already told you/);
+});
+
+const post = (body) => new Request("http://x", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+const chatSays = (...replies) => fakeSarvam({ "/v2/chat/completions": async (_init, n) => [200, { choices: [{ message: { content: replies[Math.min(n, replies.length) - 1] } }] }] });
+
+test("figures are read in every script and checked against the facts and the farmer's words", async () => {
+  const { numbersIn, ungroundedNumbers, dropSentencesWith } = await import("../supabase/functions/_shared/sarvam.ts");
+  assert.deepEqual(numbersIn("₹२,४५० या ₹1,23,456.5, ੨੦ ਕੁਇੰਟਲ"), [2450, 123456.5, 20]);
+  const facts = { mandi: { referencePrice: 2450, latestDate: "2026-12-11", top: [] } };
+  const turns = [{ role: "user", content: "मेरे पास 150 क्विंटल है" }];
+  // 2450 is in the facts, 150 in the farmer's words, 12 is too small to check; 2600 is invented.
+  assert.deepEqual(ungroundedNumbers("भाव ₹२,४५० है, 150 क्विंटल, 12 दिसंबर 2026 तक। कल ₹2,600 था।", facts, turns), [2600]);
+  assert.equal(dropSentencesWith("भाव ₹2,450 है। कल ₹2,600 था। और कुछ?", [2600]), "भाव ₹2,450 है। और कुछ?");
+});
+
+test("an answer with an invented figure is retried once, then the bad sentence is dropped", async () => {
+  const { NO_FIGURE } = await import("../supabase/functions/_shared/sarvam.ts");
+  const body = { type: "answer", language: "hi", turns: [{ role: "user", content: "गेहूं का भाव?" }], facts: { mandi: { referencePrice: 2450, latestDate: "2026-12-11", top: [] } } };
+
+  const fixed = chatSays("आज भाव ₹2,600 है।", "आज भाव ₹2,450 है।");
+  assert.equal((await handleVoiceRequest(post(body), "k", fixed.impl)).body.reply, "आज भाव ₹2,450 है।");
+  assert.equal(fixed.calls.length, 2);
+  assert.match(JSON.parse(fixed.calls[1].init.body).messages[0].content, /2600, which is not in the facts/);
+
+  const stubborn = chatSays("आज भाव ₹2,600 है। बाकी भाव 'भाव' पेज पर हैं।");
+  assert.equal((await handleVoiceRequest(post(body), "k", stubborn.impl)).body.reply, "बाकी भाव 'भाव' पेज पर हैं।");
+
+  const nothingLeft = chatSays("आज भाव ₹2,600 है।");
+  assert.equal((await handleVoiceRequest(post(body), "k", nothingLeft.impl)).body.reply, NO_FIGURE.hi);
+
+  const clean = chatSays("आज भाव ₹2,450 है।");
+  await handleVoiceRequest(post(body), "k", clean.impl);
+  assert.equal(clean.calls.length, 1); // a grounded answer costs one call
+});
+
+test("understand: quantity in words and places, parsed defensively", async () => {
+  const { parseUnderstood } = await import("../supabase/functions/_shared/sarvam.ts");
+  const said = chatSays('<think>Karnal is in Haryana.</think>{"quantity": 12.5, "home": {"state": "Haryana", "district": "Karnal"}, "asked": null}');
+  const r = await handleVoiceRequest(post({ type: "understand", text: "मैं करनाल से हूँ, साढ़े बारह क्विंटल गेहूं है" }), "k", said.impl);
+  assert.deepEqual(r.body.understood, { quantity: 12.5, home: { state: "Haryana", district: "Karnal" }, asked: null });
+
+  const none = { quantity: null, home: null, asked: null };
+  assert.deepEqual(parseUnderstood("sorry, no JSON"), none);
+  assert.deepEqual(parseUnderstood('{"quantity": -3, "home": {"state": ""}, "asked": {"state": null, "district": "null", "market": null}}'), none);
+  assert.equal(parseUnderstood('{"quantity": "20"}').quantity, 20);
+  assert.equal(parseUnderstood('{"quantity": 500000}').quantity, null);
+  assert.deepEqual(parseUnderstood('{"asked": {"state": "Punjab"}}').asked, { state: "Punjab", district: null, market: null });
 });

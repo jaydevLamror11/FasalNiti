@@ -409,8 +409,11 @@ export interface PriceQuery {
   variety?: string;
 }
 
+/** A mandi's newest report, with its previous report's modal price (for the up/down arrow). */
+export type SummaryRow = MandiQuote & { prevModalPrice: number | null; prevDate: string | null };
+
 export interface PriceSummary {
-  rows: MandiQuote[];
+  rows: SummaryRow[];
   options: { states: string[]; districts: string[]; varieties: string[] };
   /** Newest report date among the rows (YYYY-MM-DD), or null if none. */
   latestDate: string | null;
@@ -438,13 +441,25 @@ function median(values: number[]): number | null {
 export function summarize(quotes: MandiQuote[], query: PriceQuery): PriceSummary {
   const forCrop = quotes.filter((q) => q.key === query.commodity);
 
+  const lotOf = (q: MandiQuote) => [q.state, q.district, q.market, q.commodity, q.variety, q.grade].join("|").toLowerCase();
   const latestPerLot = new Map<string, MandiQuote>();
+  const previousPerLot = new Map<string, MandiQuote>();
+  const keepPrevious = (lot: string, q: MandiQuote) => {
+    const p = previousPerLot.get(lot);
+    if (!p || q.arrivalDate > p.arrivalDate) previousPerLot.set(lot, q);
+  };
   for (const q of forCrop) {
-    const lot = [q.state, q.district, q.market, q.commodity, q.variety, q.grade].join("|").toLowerCase();
-    const prev = latestPerLot.get(lot);
-    if (!prev || q.arrivalDate > prev.arrivalDate) latestPerLot.set(lot, q);
+    const lot = lotOf(q);
+    const newest = latestPerLot.get(lot);
+    if (!newest || q.arrivalDate > newest.arrivalDate) {
+      if (newest) keepPrevious(lot, newest);
+      latestPerLot.set(lot, q);
+    } else if (q.arrivalDate < newest.arrivalDate) keepPrevious(lot, q);
   }
-  const latest = [...latestPerLot.values()];
+  const latest: SummaryRow[] = [...latestPerLot.entries()].map(([lot, q]) => {
+    const p = previousPerLot.get(lot);
+    return { ...q, prevModalPrice: p?.modalPrice ?? null, prevDate: p?.arrivalDate ?? null };
+  });
 
   const states = uniqueSorted(latest.map((q) => q.state));
   const inState = query.state ? latest.filter((q) => q.state === query.state) : latest;
@@ -509,6 +524,8 @@ export interface MandiPricesResponse {
   catalog: CatalogEntry[];
   /** India date the server considers "today" (to flag older reports). */
   today: string;
+  /** Local development only: example records (MANDI_DEMO=1, no key). The app labels them; never set in production. */
+  demo?: boolean;
   lastSuccessfulFetch: string | null;
   sourceUpdatedAt: string | null;
   source: typeof AGMARKNET_SOURCE;

@@ -7,30 +7,35 @@
  *   JSON { type: "reply", language, turns, facts }   → { reply, audios, audioError? }   (answer + voice in one call)
  *   JSON { type: "answer", language, turns, facts }  → { reply }                         (text only, ~1 s)
  *   JSON { type: "speak", language, text }           → { audios, voice }                 (one sentence/chunk)
- *   JSON { type: "quantity", text }                  → { quantity: number | null }       (quantity said in words)
+ *   JSON { type: "understand", text }                → { understood }                    (quantity + places said)
  * The app uses "answer" then "speak" per sentence in parallel, so the text shows at once and the
  * voice starts with the first sentence instead of waiting for the whole answer.
  *
  * The Sarvam key is passed in by the caller from a server-only environment variable.
  */
 import {
+  NO_FIGURE,
   SarvamError,
   chat,
-  extractQuantity,
+  dropSentencesWith,
   factNames,
   isVoiceLanguage,
   repairMixedScript,
   speak,
   systemPrompt,
   transcribe,
+  understand,
+  ungroundedNumbers,
   type AssistantFacts,
   type ChatTurn,
+  type SarvamOptions,
+  type VoiceLanguage,
 } from "./sarvam.ts";
 
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024; // ~30 s of compressed speech is far below this
-const MAX_TURNS = 16; // ~8 exchanges of memory for a real conversation
+const MAX_TURNS = 40; // ~20 exchanges: a long conversation keeps its memory
 const MAX_TURN_CHARS = 800;
-const MAX_FACTS_CHARS = 8000;
+const MAX_FACTS_CHARS = 16000; // area mandis + every state's summary fit comfortably
 
 export interface VoiceResult {
   status: number;
@@ -62,7 +67,27 @@ function validTurns(value: unknown): ChatTurn[] | null {
   return turns[turns.length - 1].role === "user" ? turns : null;
 }
 
-export async function handleVoiceRequest(req: Request, apiKey: string | undefined): Promise<VoiceResult> {
+/**
+ * The AI's answer, checked so every figure in it comes from the facts or the conversation:
+ * one retry with the invented figures named; if they persist, those sentences are dropped.
+ */
+async function groundedAnswer(language: VoiceLanguage, facts: AssistantFacts, turns: ChatTurn[], o: SarvamOptions): Promise<string> {
+  const ask = async (extra = "") => repairMixedScript(await chat(systemPrompt(language, facts) + extra, turns, o), factNames(facts));
+  const first = await ask();
+  const bad = ungroundedNumbers(first, facts, turns);
+  if (!bad.length) return first;
+  console.warn(`[voice] ungrounded figures in draft (${bad.length}); retrying`);
+  const second = await ask(
+    `\n\nYour previous draft used ${bad.join(", ")}, which is not in the facts. Answer again using only figures that appear in the facts; if the figure the farmer wants is not there, say you don't have it.`
+  );
+  const still = ungroundedNumbers(second, facts, turns);
+  if (!still.length) return second;
+  console.warn(`[voice] ungrounded figures after retry (${still.length}); dropping those sentences`);
+  return dropSentencesWith(second, still) || NO_FIGURE[language];
+}
+
+export async function handleVoiceRequest(req: Request, apiKey: string | undefined, fetchImpl?: typeof fetch): Promise<VoiceResult> {
+  const o: SarvamOptions = { apiKey, fetchImpl };
   const type = req.headers.get("content-type") ?? "";
 
   // ---- Speech-to-text ----
@@ -79,7 +104,7 @@ export async function handleVoiceRequest(req: Request, apiKey: string | undefine
     if (file.size === 0 || file.size > MAX_AUDIO_BYTES) return err(413, "audio_too_large");
     const name = file instanceof File && file.name ? file.name : "speech.webm";
     try {
-      return { status: 200, body: { transcript: await transcribe(file, name, language, { apiKey }) } };
+      return { status: 200, body: { transcript: await transcribe(file, name, language, o) } };
     } catch (e) {
       return errorResult(e);
     }
@@ -96,10 +121,10 @@ export async function handleVoiceRequest(req: Request, apiKey: string | undefine
 
   if (body.type === "status") return { status: 200, body: { enabled: Boolean(apiKey) } };
 
-  if (body.type === "quantity") {
+  if (body.type === "understand") {
     if (typeof body.text !== "string" || !body.text.trim() || body.text.length > MAX_TURN_CHARS) return err(400, "bad_request");
     try {
-      return { status: 200, body: { quantity: await extractQuantity(body.text.trim(), { apiKey }) } };
+      return { status: 200, body: { understood: await understand(body.text.trim(), o) } };
     } catch (e) {
       return errorResult(e);
     }
@@ -110,7 +135,7 @@ export async function handleVoiceRequest(req: Request, apiKey: string | undefine
     const text = body.text.trim();
     if (!text || text.length > 600) return err(400, "bad_request");
     try {
-      const { audios, voice } = await speak(text, body.language, { apiKey });
+      const { audios, voice } = await speak(text, body.language, o);
       return { status: 200, body: { audios, voice } };
     } catch (e) {
       return errorResult(e);
@@ -127,14 +152,14 @@ export async function handleVoiceRequest(req: Request, apiKey: string | undefine
 
     let reply: string;
     try {
-      reply = repairMixedScript(await chat(systemPrompt(body.language, facts), turns, { apiKey }), factNames(facts));
+      reply = await groundedAnswer(body.language, facts, turns, o);
     } catch (e) {
       return errorResult(e);
     }
     if (body.type === "answer") return { status: 200, body: { reply } };
     // If only the voice fails, still return the text answer (the app can read it with the browser voice).
     try {
-      const { audios, voice } = await speak(reply, body.language, { apiKey });
+      const { audios, voice } = await speak(reply, body.language, o);
       return { status: 200, body: { reply, audios, voice } };
     } catch (e) {
       return { status: 200, body: { reply, audios: [], audioError: e instanceof SarvamError ? e.code : "internal" } };
